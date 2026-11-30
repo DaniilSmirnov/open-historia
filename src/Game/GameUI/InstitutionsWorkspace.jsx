@@ -26,6 +26,8 @@ import { useBackToClose } from "../../runtime/backToClose.js";
 import Markdown, { MarkdownStyleInjector } from "./markdown.jsx";
 import { institutionMembershipDisplayLabel } from "./institutionMembershipPresentation.js";
 import { formatGameDateReadable } from "../../runtime/gameDates.js";
+import { realInstitutionsForDate } from "../../runtime/realInstitutions.js";
+import { writeToInstitution } from "./institutionCorrespondence.js";
 
 const clean = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
 const lower = (value) => clean(value).toLowerCase();
@@ -80,6 +82,21 @@ const documentTouchesInstitution = (report, institution) => {
   const names = [report?.from, ...(report?.visibleTo || []), ...Object.keys(report?.receivedFrom || {}), ...Object.values(report?.receivedFrom || {})].map(lower).filter(Boolean);
   return names.some((name) => members.has(name));
 };
+
+// A real organization that existed on the game's date and is not in the world
+// yet. Bringing it in asks the AI once who belonged on that date.
+const RealInstitutionRow = ({ entry, busy = false, disabled = false, onAdd }) => <div data-real-institution={entry.id} style={{ ...panel, display: "flex", flexDirection: "column", gap: ".55rem", padding: ".7rem" }}>
+  <div style={{ display: "flex", gap: ".7rem", alignItems: "center", minWidth: 0 }}>
+    <Emblem institution={entry} />
+    <div style={{ minWidth: 0, flex: 1 }}>
+      <strong style={{ display: "block", fontSize: ".78rem", lineHeight: 1.25 }}>{entry.name}</strong>
+      <div style={{ marginTop: ".18rem", fontSize: ".62rem", color: "rgba(255,255,255,.45)" }}>
+        {[entry.shortName && entry.shortName !== entry.name ? entry.shortName : "", humanize(entry.kind), entry.foundedDate ? `since ${formatGameDateReadable(entry.foundedDate) || entry.foundedDate}` : ""].filter(Boolean).join(" · ")}
+      </div>
+    </div>
+  </div>
+  <button className="oh-tap-row" type="button" disabled={disabled} onClick={onAdd} style={{ alignSelf: "flex-end", border: "1px solid var(--oh-grey-border-strong)", borderRadius: 8, background: "var(--oh-grey-raised)", color: "var(--oh-grey-text)", padding: ".34rem .6rem", fontSize: ".63rem", fontWeight: 760, cursor: disabled ? (busy ? "wait" : "not-allowed") : "pointer" }}>{busy ? "Finding members…" : "Bring into the game"}</button>
+</div>;
 
 const InstitutionRow = ({ row, selected, unread = false, onClick }) => {
   const institution = row.institution || {};
@@ -390,6 +407,8 @@ const FoundInstitutionForm = ({ value, onChange, onCancel, onSubmit, busy, polit
 };
 
 export default function InstitutionsWorkspace({ panelOpen = true, world = {}, playerCountry = "", gameDate = "", chats = [], unreadIds = new Set(), onAdoptResult, onOpenCouncil, onOpenLifecycleChat, onRequestCouncilTurn, councilAutomation = [], onCouncilVisibleChange, renderCouncil, focusRequest = null }) {  const [showAll, setShowAll] = useState(false);
+  // The third list: real organizations of the game's date not yet in the world.
+  const [showReal, setShowReal] = useState(false);
   const [selectedId, setSelectedId] = useState("");
   const [section, setSection] = useState("overview");
   const compact = useIsMobile();
@@ -434,6 +453,7 @@ export default function InstitutionsWorkspace({ panelOpen = true, world = {}, pl
     ...allRows.filter((row) => !row.member && pendingInstitutionIds.has(clean(row?.institution?.id))),
   ].filter((row, index, rows) => rows.findIndex((candidate) => clean(candidate?.institution?.id) === clean(row?.institution?.id)) === index)), [memberRows, allRows, pendingInstitutionIds]);
   const rows = showAll ? allRows : personalRows;
+  const realRows = useMemo(() => realInstitutionsForDate(world, gameDate), [world, gameDate]);
   const allPolities = useMemo(() => collectActiveScenarioPolityKeys(world).filter((name) => lower(name) !== lower(playerCountry)), [world, playerCountry]);
   const channelByInstitution = useMemo(() => new Map(list(chats)
     .filter((chat) => chat?.institutionId && !(chat?.lifecycleInstitutionId && list(chat?.lifecycleCaseIds).length))
@@ -646,6 +666,18 @@ export default function InstitutionsWorkspace({ panelOpen = true, world = {}, pl
     if (result.createdChat) onOpenLifecycleChat?.(result.createdChat, result);
   };
 
+  const bringRealInstitution = async (entry) => {
+    const result = await run(`real:${entry.id}`, async () => {
+      const { bringRealInstitutionIntoGame } = await import("../AI/realInstitutionJoin.js");
+      return bringRealInstitutionIntoGame({ institutionId: entry.id, expectedGameId: expectedGameId() });
+    });
+    if (!result?.institution) return;
+    setShowReal(false);
+    setShowAll(true);
+    setSelectedId(result.institution.id);
+    setSection("overview");
+  };
+
   const applyForMembership = async (requestedStatus = "member") => {
     const result = await run(`apply:${requestedStatus}`, () => commitInstitutionLifecycleCommand({
       playerCountry, date: gameDate, expectedGameId: expectedGameId(),
@@ -710,12 +742,18 @@ export default function InstitutionsWorkspace({ panelOpen = true, world = {}, pl
   if (!selectedView) {
     return <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
       <div style={{ padding: ".55rem 1rem", borderBottom: "1px solid rgba(255,255,255,.06)", display: "flex", alignItems: "center", gap: ".45rem", flexShrink: 0 }}>
-        <button className="oh-tap-row" onClick={() => setShowAll(false)} style={{ border: "1px solid rgba(255,255,255,.1)", borderRadius: 999, background: !showAll ? "var(--oh-grey-selected)" : "rgba(255,255,255,.03)", color: !showAll ? "var(--oh-grey-text)" : "rgba(255,255,255,.55)", padding: ".28rem .55rem", fontSize: ".62rem", cursor: "pointer" }}>Your institutions ({personalRows.length})</button>
-        <button className="oh-tap-row" onClick={() => setShowAll(true)} style={{ border: "1px solid rgba(255,255,255,.1)", borderRadius: 999, background: showAll ? "var(--oh-grey-selected)" : "rgba(255,255,255,.03)", color: showAll ? "var(--oh-grey-text)" : "rgba(255,255,255,.55)", padding: ".28rem .55rem", fontSize: ".62rem", cursor: "pointer" }}>View all ({allRows.length})</button>
+        <button className="oh-tap-row" onClick={() => { setShowAll(false); setShowReal(false); }} style={{ border: "1px solid rgba(255,255,255,.1)", borderRadius: 999, background: !showAll && !showReal ? "var(--oh-grey-selected)" : "rgba(255,255,255,.03)", color: !showAll && !showReal ? "var(--oh-grey-text)" : "rgba(255,255,255,.55)", padding: ".28rem .55rem", fontSize: ".62rem", cursor: "pointer" }}>Your institutions ({personalRows.length})</button>
+        <button className="oh-tap-row" onClick={() => { setShowAll(true); setShowReal(false); }} style={{ border: "1px solid rgba(255,255,255,.1)", borderRadius: 999, background: showAll && !showReal ? "var(--oh-grey-selected)" : "rgba(255,255,255,.03)", color: showAll && !showReal ? "var(--oh-grey-text)" : "rgba(255,255,255,.55)", padding: ".28rem .55rem", fontSize: ".62rem", cursor: "pointer" }}>View all ({allRows.length})</button>
+        {realRows.length > 0 && <button className="oh-tap-row" data-real-institutions-tab="true" onClick={() => { setShowReal(true); setError(""); }} style={{ border: "1px solid rgba(255,255,255,.1)", borderRadius: 999, background: showReal ? "var(--oh-grey-selected)" : "rgba(255,255,255,.03)", color: showReal ? "var(--oh-grey-text)" : "rgba(255,255,255,.55)", padding: ".28rem .55rem", fontSize: ".62rem", cursor: "pointer" }}>Real organizations ({realRows.length})</button>}
         {pending > 0 && <SmallPill tone="live">{pending} awaiting you</SmallPill>}
         <button className="oh-tap-row" type="button" onClick={() => { setFoundingOpen(true); setError(""); }} style={{ marginLeft: "auto", border: "1px solid var(--oh-grey-border-strong)", borderRadius: 8, background: "var(--oh-grey-raised)", color: "var(--oh-grey-text)", padding: ".32rem .58rem", fontSize: ".64rem", fontWeight: 780, cursor: "pointer" }}>＋ Found institution</button>      </div>
       {error && <div style={{ margin: ".5rem 1rem 0", padding: ".45rem .6rem", borderRadius: 8, background: "rgba(239,68,68,.08)", border: "1px solid rgba(239,68,68,.2)", color: "#fca5a5", fontSize: ".62rem", flexShrink: 0 }}>{error}</div>}
-      {foundingOpen ? <FoundInstitutionForm value={founding} onChange={setFounding} onCancel={() => setFoundingOpen(false)} onSubmit={foundInstitution} busy={busy === "found"} polities={allPolities} /> : <div style={{ flex: 1, overflowY: "auto", padding: ".75rem 1rem", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(15rem,1fr))", alignContent: "start", gap: ".55rem" }}>
+      {foundingOpen ? <FoundInstitutionForm value={founding} onChange={setFounding} onCancel={() => setFoundingOpen(false)} onSubmit={foundInstitution} busy={busy === "found"} polities={allPolities} /> : showReal ? <div data-real-institutions="true" style={{ flex: 1, overflowY: "auto", padding: ".75rem 1rem", display: "flex", flexDirection: "column", gap: ".55rem" }}>
+        <div style={{ fontSize: ".64rem", lineHeight: 1.5, color: "rgba(255,255,255,.5)" }}>Organizations that existed on {formatGameDateReadable(gameDate) || gameDate} and are not in this world yet. Bring one in and its members on this date are found among the world's countries.</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(15rem,1fr))", alignContent: "start", gap: ".55rem" }}>
+          {realRows.map((entry) => <RealInstitutionRow key={entry.id} entry={entry} busy={busy === `real:${entry.id}`} disabled={Boolean(busy)} onAdd={() => bringRealInstitution(entry)} />)}
+        </div>
+      </div> : <div style={{ flex: 1, overflowY: "auto", padding: ".75rem 1rem", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(15rem,1fr))", alignContent: "start", gap: ".55rem" }}>
         {rows.length ? rows.map((row) => { const channel = channelByInstitution.get(clean(row.institution.id)); return <InstitutionRow key={row.institution.id} row={row} unread={channel ? unreadIds.has(String(channel.id)) : false} onClick={() => { setSelectedId(row.institution.id); setSection("overview"); setError(""); }} />; }) : <div style={{ gridColumn: "1 / -1", margin: "auto", color: "rgba(255,255,255,.3)", fontSize: ".78rem", textAlign: "center", padding: "2rem" }}>{showAll ? "No institutions exist in this world yet." : "Your government is not part of any institution and has no pending invitation or application."}</div>}
       </div>}
     </div>;
@@ -762,6 +800,7 @@ export default function InstitutionsWorkspace({ panelOpen = true, world = {}, pl
           <div style={{ display: "flex", gap: ".45rem", flexWrap: "wrap", marginTop: ".8rem", paddingTop: ".72rem", borderTop: "1px solid rgba(255,255,255,.06)" }}>
             {selectedView.canTableProposal && <button type="button" onClick={() => setSection("agenda")} style={{ border: "1px solid var(--oh-grey-border-strong)", borderRadius: 9, background: "var(--oh-grey-raised)", color: "var(--oh-grey-text)", padding: ".46rem .7rem", fontSize: ".67rem", fontWeight: 780, cursor: "pointer" }}>＋ Table a matter</button>}
             {selectedRow.member && <button type="button" onClick={openCouncil} disabled={Boolean(busy)} style={{ border: "1px solid rgba(255,255,255,.11)", borderRadius: 9, background: "rgba(255,255,255,.045)", color: "rgba(255,255,255,.78)", padding: ".46rem .7rem", fontSize: ".67rem", fontWeight: 720, cursor: busy ? "wait" : "pointer" }}>Open Council</button>}
+            {lower(institution.status) !== "dissolved" && <button type="button" data-write-to-institution="true" onClick={() => writeToInstitution(institution)} title="A conversation with the organization's leadership, open to any government" style={{ border: "1px solid rgba(255,255,255,.11)", borderRadius: 9, background: "rgba(255,255,255,.045)", color: "rgba(255,255,255,.78)", padding: ".46rem .7rem", fontSize: ".67rem", fontWeight: 720, cursor: "pointer" }}>✉ Write to the organization</button>}
             {selectedPendingLifecycle.length > 0 && <button type="button" onClick={() => setSection("members")} style={{ marginLeft: "auto", border: 0, background: "transparent", color: "rgba(231,231,234,.72)", padding: ".46rem .2rem", fontSize: ".65rem", fontWeight: 730, cursor: "pointer" }}>Review membership →</button>}
           </div>
         </div>

@@ -12,7 +12,8 @@ import { isComposerSendKey } from "../../runtime/composerKeys.js";
 import { chatLanguageDiffersFromUi, chatTextDirection } from "../../runtime/i18n.js";
 import { uiString } from "../../runtime/translator.js";
 import { applyProjectOpsToWorld, mutateActionsState, mutateAdvisorState, mutateWorldState, normalizeActionEntry, readAdvisorMessages, viewAsSeen } from "../../runtime/gameState.js";
-import { ADVISOR_RECIPIENT_TYPES, CHIEF_ADVISOR_THREAD, advisorContacts, advisorMessagesFor, advisorOfficeStatus, advisorRecipientType, archiveAdvisorContact, chiefAdvisorProfile, createAdvisorContact, politicalAdvisorOffices, replaceAdvisorThread, resetChiefAdvisorProfile, reviseAdvisorContact, saveChiefAdvisorProfile } from "../../runtime/advisorThreads.js";
+import { institutionContactDraft } from "../AI/institutionConversation.js";
+import { ADVISOR_RECIPIENT_TYPES, CHIEF_ADVISOR_THREAD, institutionAdvisorContact, advisorContacts, advisorMessagesFor, advisorOfficeStatus, advisorRecipientType, archiveAdvisorContact, chiefAdvisorProfile, createAdvisorContact, politicalAdvisorOffices, replaceAdvisorThread, resetChiefAdvisorProfile, reviseAdvisorContact, saveChiefAdvisorProfile } from "../../runtime/advisorThreads.js";
 import { getPoliticalProfile } from "../../runtime/politicalActors.js";
 import StorageProblemNotice from "./storageProblemNotice.jsx";
 import AdvisorRecipients from "./AdvisorRecipients.jsx";
@@ -1023,7 +1024,7 @@ const AdvisorMessageList = React.memo(({ messages, visibleLimit, onShowEarlier, 
 // itself changes. "" means every type is allowed.
 const selectAllowedUnitTypes = (world) => (Array.isArray(world?.allowedUnitTypes) ? world.allowedUnitTypes.join(",") : "");
 
-const AdvisorPanel = ({ isAdvisorOpen, mapRef, onClose, width, onResize, onResizeEnd, onOpenActions, onOpenProjects, requestedPrompt, onConsumeRequest }) => {
+const AdvisorPanel = ({ isAdvisorOpen, mapRef, onClose, width, onResize, onResizeEnd, onOpenActions, onOpenProjects, requestedPrompt, onConsumeRequest, requestedInstitution = null, onConsumeInstitution }) => {
     const [messages, setMessages]   = useState([]);
     const [input, setInput]         = useState("");
     const [typed, setTyped]         = useState(false);
@@ -1282,6 +1283,33 @@ const AdvisorPanel = ({ isAdvisorOpen, mapRef, onClose, width, onResize, onResiz
         }
         await selectRecipient(id);
     };
+
+    // "Write to the organization" in the Institutions tab: open the
+    // organization's own conversation, making it the first time. A retired one
+    // is restored, since the player asked for it by name.
+    const institutionRequestRef = useRef(0);
+    useEffect(() => {
+        const nonce = requestedInstitution?.nonce;
+        if (!requestedInstitution?.id || !hasBootstrapped || loadFailed) return;
+        if (institutionRequestRef.current === nonce) return;
+        institutionRequestRef.current = nonce;
+        onConsumeInstitution?.();
+        (async () => {
+            try {
+                const saved = await readAdvisorMessages({ force: true });
+                const existing = institutionAdvisorContact(saved, requestedInstitution.id);
+                if (!existing) {
+                    await createRecipient(institutionContactDraft(requestedInstitution));
+                    return;
+                }
+                if (existing.archived) await retireRecipient(existing.id, false);
+                await selectRecipient(existing.id);
+            } catch (error) {
+                logDebugEvent("advisor", "The organization's conversation could not be opened.", error, { problem: true });
+            }
+        })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [requestedInstitution?.nonce, hasBootstrapped, loadFailed]);
 
     const reviseRecipient = async (id, draft) => {
         if (turnInFlightRef.current || sideEffectPendingRef.current || contactMutationRef.current || threadSwitchingRef.current || loadFailed || saveFailed) throw new Error("Cannot edit a recipient while the Advisor is busy.");
