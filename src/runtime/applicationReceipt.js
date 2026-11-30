@@ -45,6 +45,18 @@ export const RECEIPT_EVENT_MAX_CHARS = 120;
 // it is none of the three kinds above it; the model is simply told, once, here.
 export const RECEIPT_NOTE_KINDS = Object.freeze(["redone", "withheld", "dropped", "adjusted", "short"]);
 
+// The kinds the MODEL is told next turn. "redone" is not among them: it is a
+// complaint the model already answered within the turn, by writing the answer
+// again, and the answer that landed is the corrected one. Read back at the top
+// of the next turn it was the first thing the model saw, a list of mistakes it
+// no longer makes, and a model primed with a mistake makes it again or writes
+// the whole turn around avoiding it. The player still sees it (the Events panel).
+export const RECEIPT_MODEL_NOTE_KINDS = Object.freeze(RECEIPT_NOTE_KINDS.filter((kind) => kind !== "redone"));
+
+// A failure the model has now made this many turns in a row is not asked for
+// again: the receipt tells it to stop trying it that way.
+export const RECEIPT_REPEAT_GIVE_UP = 2;
+
 // The impact arrays a turn can carry, in the order a reader cares about: the
 // shared list (eventImpactKeys.js) but for the resolved orders, which reach
 // the model through the orders list itself.
@@ -117,6 +129,46 @@ export const noteReceipt = (receipt, kind, text, player = null) => {
     return;
   }
   receipt.notes.push({ kind, text: line, ...playerFields(player) });
+};
+
+// How many turns IN A ROW before this one the same thing failed the same way:
+// 0 (absent) the first time. Only what was lost is counted (dropped, withheld).
+const repeatsOf = (note) => count(note?.repeats);
+const COUNTED_KINDS = new Set(["dropped", "withheld"]);
+
+// What a note is about, without the parts that change from turn to turn: the
+// title of the event that carried it (a retry is a new event under a new
+// title), and the case and spacing.
+//   Event "Fall of Kassala": control of "Kasala" was dropped — no map region matches.
+//   Event "Kassala falls": control of "Kasala" was dropped — no map region matches.
+// are the same failure.
+export const receiptNoteFingerprint = (note) => clean(note?.text)
+  .replace(/^Event\s+"[^"]*"\s*:\s*/i, "")
+  .replace(/^"[^"]*"\s*[—–-]\s*/, "")
+  .toLowerCase();
+
+// Marks each note of this turn's receipt that repeats one of the previous
+// turn's, carrying the count on. Called once, when the turn is recorded, with
+// the receipt of the jump before it (selectLastJumpRecord). The model is told
+// the count, so a failure it keeps making turn after turn is named as one and,
+// past RECEIPT_REPEAT_GIVE_UP, no longer asked for: an order or operation the
+// engine refuses for the same reason every turn used to be asked for again
+// every turn, forever.
+export const carryRepeatedFailures = (receipt, previousReceipt) => {
+  if (!receipt || !Array.isArray(receipt.notes)) return receipt;
+  const before = new Map();
+  for (const note of array(previousReceipt?.notes)) {
+    if (!COUNTED_KINDS.has(clean(note?.kind))) continue;
+    const key = receiptNoteFingerprint(note);
+    if (key) before.set(key, Math.max(before.get(key) ?? 0, repeatsOf(note) + 1));
+  }
+  for (const note of receipt.notes) {
+    if (!COUNTED_KINDS.has(note.kind)) continue;
+    const repeats = before.get(receiptNoteFingerprint(note));
+    if (repeats) note.repeats = repeats;
+    else delete note.repeats;
+  }
+  return receipt;
 };
 
 // The ids a note quotes back, each cut to a short token and a long list to its
@@ -231,7 +283,7 @@ export const normalizeApplicationReceipt = (value, { keepNotes = true } = {}) =>
       const text = clip(note?.text);
       if (!RECEIPT_NOTE_KINDS.includes(kind) || !text) continue;
       if (notes.length >= RECEIPT_MAX_NOTES) break;
-      notes.push({ kind, text, ...playerFields(storedPlayer(note)) });
+      notes.push({ kind, text, ...playerFields(storedPlayer(note)), ...(COUNTED_KINDS.has(kind) && repeatsOf(note) ? { repeats: repeatsOf(note) } : {}) });
     }
   }
   const omitted = count(value.omitted) + (keepNotes ? Math.max(0, array(value.notes).length - notes.length) : 0);
@@ -265,13 +317,23 @@ const plural = (key, total) => `${total} ${APPLIED_LABELS[key]?.[total === 1 ? 0
 // canonical one judged too routine to show — and the simulator needs the same
 // thing from both: the record it is shown next turn does not contain them. Each
 // note says which it was.
+// Each says what IS so now, not what the model did wrong: the record is the
+// point, and the mistake is only how it came to differ from the answer.
 const KIND_HEADINGS = Object.freeze({
   redone: "Rejected and regenerated within the turn",
-  withheld: "Events you wrote that did NOT reach the timeline — the record you are shown does not contain them",
-  dropped: "Operations that were NOT applied — the map and records do not show them",
-  adjusted: "Operations the engine changed before applying",
+  withheld: "Events that are NOT on the timeline — the record you are shown does not contain them",
+  dropped: "Changes that did NOT happen — the map and records do not show them",
+  adjusted: "Changes the engine made in a different form — the map and records show them as applied",
   short: "Kept exactly as you wrote it, but short of what was asked — meet it this turn",
 });
+
+const repeatSuffix = (note) => {
+  const repeats = repeatsOf(note);
+  if (!repeats) return "";
+  return repeats >= RECEIPT_REPEAT_GIVE_UP
+    ? ` [the same thing failed the same way ${repeats + 1} turns in a row: do not attempt it again in this form]`
+    : " [this failed the same way last turn too]";
+};
 
 // The block the next jump opens with. Empty when there was no previous turn to
 // report on, so a fresh campaign's first prompt is byte-for-byte what it was.
@@ -299,7 +361,8 @@ export const renderApplicationReceipt = (receipt, {
   const appliedParts = APPLIED_KEYS
     .filter((key) => normalized.applied[key] > 0)
     .map((key) => plural(key, normalized.applied[key]));
-  if (appliedParts.length === 0 && normalized.notes.length === 0) return "";
+  const modelNotes = normalized.notes.filter((note) => RECEIPT_MODEL_NOTE_KINDS.includes(note.kind));
+  if (appliedParts.length === 0 && modelNotes.length === 0) return "";
 
   const lines = [
     "[APPLICATION RESULT FROM YOUR LAST TURN]",
@@ -307,20 +370,25 @@ export const renderApplicationReceipt = (receipt, {
     appliedParts.length > 0 ? `Applied: ${appliedParts.join(", ")}.` : "Applied: nothing.",
   ];
 
-  for (const kind of RECEIPT_NOTE_KINDS) {
+  for (const kind of RECEIPT_MODEL_NOTE_KINDS) {
     const notes = normalized.notes.filter((note) => note.kind === kind);
     if (notes.length === 0) continue;
     lines.push(`${KIND_HEADINGS[kind]}:`);
-    for (const note of notes) lines.push(`- ${note.text}`);
+    for (const note of notes) lines.push(`- ${note.text}${repeatSuffix(note)}`);
   }
   if (normalized.omitted > 0) {
     lines.push(`(${normalized.omitted} further note${normalized.omitted === 1 ? "" : "s"} omitted for length.)`);
   }
-  if (normalized.notes.some((note) => note.kind === "dropped" || note.kind === "withheld")) {
+  const lost = normalized.notes.filter((note) => note.kind === "dropped" || note.kind === "withheld");
+  if (lost.length) {
     lines.push(
-      "Do not build on anything listed above as though it were established. If one still matters, make it happen again in this turn — "
-      + "with a region's exact id or its exact name from the map, a unit id from the current-units list, and a project's exact name from the board.",
+      "Do not build on anything listed above as though it were established: write this turn from the map and records as they are. "
+      + "Carry one out again only where this period's story calls for it on its own merits, and then in a form the records accept — "
+      + "a region's exact id or its exact name from the map, a unit id from the current-units list, a project's exact name from the board.",
     );
+    if (lost.some((note) => repeatsOf(note) >= RECEIPT_REPEAT_GIVE_UP)) {
+      lines.push("What failed the same way turn after turn is not possible as written: leave it, or, where it was a player's order, write the event that tells how it stalled or failed.");
+    }
   }
   return lines.join("\n");
 };
