@@ -293,7 +293,7 @@ export const renderReminders = (reminders, { formatDate = (value) => value } = {
   };
   return [
     "[REMINDERS FROM THE GAME MASTER]",
-    "Standing facts and instructions the Game Master has issued for this game. They describe what is true now: they outrank the pre-game lore, the starting borders and anything written before them, and they stay in force until the Game Master withdraws them.",
+    "Standing facts and instructions the Game Master has issued for this game. They describe what is true now: they come first among all instructions, the scenario's priority rules and the difficulty included, they outrank the pre-game lore, the starting borders and anything written before them, and they stay in force until the Game Master withdraws them.",
     ...list.map((entry) => {
       const [first, ...rest] = entry.text.split("\n");
       return [`- ${first}${dated(entry)}`, ...rest.map((line) => (line ? `  ${line}` : ""))].join("\n");
