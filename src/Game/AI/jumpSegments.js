@@ -113,7 +113,8 @@ const MAX_BRIEFING_DESCRIPTION = 200;
 
 // What the earlier segments already wrote, compact enough to re-send each time.
 // The world is NOT advanced between segments (that would mint extra rounds), so
-// this text is the only continuity the next call gets.
+// this text and the territory list below (buildSegmentMapChanges) are the only
+// continuity the next call gets.
 export const buildSegmentBriefing = (priorEvents) => {
   const events = asArray(priorEvents).slice(-MAX_BRIEFING_EVENTS);
   if (events.length === 0) return "";
@@ -128,6 +129,50 @@ export const buildSegmentBriefing = (priorEvents) => {
       return `- ${date}: ${title}${trimmed ? ` — ${trimmed}` : ""}`;
     })
     .join("\n");
+};
+
+const MAX_MAP_CHANGES = 40;
+const firstText = (...values) => values.map(normalizeString).find(Boolean) || "";
+
+// The territory the earlier segments changed, as the next one must read it.
+//
+// The world is not advanced between segments, so the map and records in the
+// prompt still show the round's first day, and the prompt says the map outranks
+// the events. A city segment 1 took was, to segment 2, taken in the briefing and
+// still the old owner's on the map, and the map won: the same city fell twice,
+// or a power fought on from ground it had lost. This list is what the earlier
+// segments did to the map, said as the current state, and the instruction
+// beside it says it is newer than the map.
+export const buildSegmentMapChanges = (priorEvents) => {
+  // By region, so the latest word on a region is the one that stands.
+  const latest = new Map();
+  const note = (region, text) => {
+    latest.delete(region);
+    latest.set(region, `- ${region}: ${text}`);
+  };
+  for (const event of asArray(priorEvents)) {
+    const impacts = event?.impacts && typeof event.impacts === "object" ? event.impacts : {};
+    for (const entry of asArray(impacts.regionTransfers)) {
+      const region = firstText(entry?.regionName, entry?.name, entry?.regionId);
+      const to = firstText(entry?.toCode, entry?.toPolity, entry?.ownerCode, entry?.owner);
+      if (region && to) note(region, `now belongs to ${to}`);
+    }
+    for (const entry of asArray(impacts.regionControlOps)) {
+      const region = firstText(entry?.regionName, entry?.name, entry?.regionId);
+      const op = normalizeString(entry?.op).toLowerCase();
+      if (!region) continue;
+      if (op === "control" || op === "control_flip") {
+        const to = firstText(entry?.toCode, entry?.controllerCode, entry?.ownerCode);
+        if (to) note(region, `now held by ${to}`);
+      } else if (op === "contest") {
+        const by = firstText(entry?.actorCode, entry?.claimantCode, entry?.toCode);
+        if (by) note(region, `now contested by ${by}`);
+      } else if (op === "clear_contest" || op === "clear") {
+        note(region, "no longer contested");
+      }
+    }
+  }
+  return [...latest.values()].slice(-MAX_MAP_CHANGES).join("\n");
 };
 
 // The instruction for one segment.
@@ -148,6 +193,19 @@ export const WRITING_REMINDER =
   "Write every event as How to Write an Event describes: the title is the headline, and the description tells "
   + "the story under it — who did what, where, how, in what order, and what came of it — never the headline again "
   + "in more words.";
+
+const mapChangesLines = (priorEvents) => {
+  const changes = buildSegmentMapChanges(priorEvents);
+  if (!changes) return [];
+  return [
+    "",
+    "[Territory Already Changed This Round]",
+    "The map and records above show the world as it stood when this round began. Earlier segments of the round "
+    + "changed it as listed here, and where the two disagree, this list is the current state: do not take or lose "
+    + "these regions again, and fight, govern and negotiate from where they now stand.",
+    changes,
+  ];
+};
 
 export const buildSegmentInstruction = ({
   mode = "jump",
@@ -195,6 +253,7 @@ export const buildSegmentInstruction = ({
       "",
       "[What Has Already Happened This Round]",
       briefing || "(nothing yet)",
+      ...mapChangesLines(priorEvents),
       "",
       // The requirement this whole mechanism has to protect. Without it the model
       // reads the briefing as history the player lived through and stayed silent

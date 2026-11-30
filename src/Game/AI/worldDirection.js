@@ -419,7 +419,7 @@ export const buildPriorityRulesBlock = (direction) => {
     const rules = asText(direction?.priorityRules);
     if (!rules) return "";
     return `${PRIORITY_RULES_HEADING}\n`
-        + "These rules outrank everything else you have been told: the default guidance above, the simulation rules, and anything a field description of the output function suggests is possible. "
+        + "These rules outrank everything else you have been told but the Game Master's reminders: the default guidance above, the simulation rules, Player Agency, the difficulty, and anything a field description of the output function suggests is possible. "
         + "Where a rule and a default disagree, the rule wins, without exception and without comment in the events.\n"
         + rules;
 };
