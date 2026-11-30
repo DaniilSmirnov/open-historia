@@ -15,6 +15,7 @@ import {
   playerFocusShortfall,
   repeatedOrder,
   settleOrders,
+  overdueTurnsOf,
   trimWorldForFocus,
   slipPassedMilestones,
 } from "./playerFocus.js";
@@ -428,4 +429,33 @@ test("where the orders are listed above, the focus names them by id and does not
   assert.equal(text.includes("Fund the shipyard") || text.includes("Recall the ambassador"), false);
   const { readFileSync } = await import("node:fs");
   assert.match(readFileSync(new URL("./gameplay.js", import.meta.url), "utf8"), /playerFocusDirective: buildPlayerFocusDirective\(\{[\s\S]{0,400}?ordersAbove: true,/);
+});
+
+// An order no skip could answer as written was "OVERDUE: answer it first" on
+// every skip, forever, and the model kept trying the same thing. Counted now, and
+// from the second skip unanswered it is asked for the outcome it has.
+test("an order carried over is counted, and from the second time asked for its outcome", () => {
+  let actions = [{ id: "a1", status: "planned", text: "Annex the moon" }];
+  actions = settleOrders(actions, [], { round: 2 });
+  assert.equal(actions[0].overdue, true);
+  assert.equal(actions[0].overdueTurns, undefined);
+  assert.equal(overdueTurnsOf(actions[0]), 1);
+  actions = settleOrders(actions, [], { round: 3 });
+  assert.equal(actions[0].overdueTurns, 2);
+  actions = settleOrders(actions, [], { round: 4 });
+  assert.equal(actions[0].overdueTurns, 3);
+
+  const text = buildPlayerFocusDirective({
+    focus: "balanced",
+    material: [{ kind: "order", id: "a1", label: "Annex the moon", required: true, overdue: true, overdueTurns: 3 }],
+    playerName: PLAYER,
+    ordersAbove: true,
+  });
+  assert.match(text, /OVERDUE for 3 periods in a row/);
+  assert.match(text, /stalled or failed/);
+  assert.doesNotMatch(text, /answer it first/);
+
+  const resolved = settleOrders(actions, [{ impacts: { actionIds: ["a1"] } }], { round: 5 });
+  assert.equal(resolved[0].status, "resolved");
+  assert.equal("overdue" in resolved[0] || "overdueTurns" in resolved[0], false);
 });

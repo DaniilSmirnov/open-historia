@@ -32,6 +32,8 @@ import {
   receiptHasNotes,
   renderApplicationReceipt,
   renderLastTurnReceipt,
+  carryRepeatedFailures,
+  receiptNoteFingerprint,
   selectLastJumpRecord,
   tallyAppliedEvents,
   withReceiptDraft,
@@ -203,7 +205,7 @@ test("the block states what applied, then what did not, grouped by kind", () => 
   assert.match(lines[1], /\(1936-03-01 to 1936-06-01\)/);
   assert.equal(lines[2], "Applied: 2 events, 1 region transfer.");
   // withheld before dropped before adjusted, whatever order they were noted in.
-  const order = ["Events you wrote that did NOT reach", "Operations that were NOT applied", "Operations the engine changed"]
+  const order = ["Events that are NOT on the timeline", "Changes that did NOT happen", "Changes the engine made in a different form"]
     .map((heading) => lines.findIndex((line) => line.startsWith(heading)));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.ok(order.every((index) => index > 2));
@@ -321,7 +323,7 @@ test("an answer kept although it fell short is said so, last, and without the wa
 
   noteReceipt(receipt, "dropped", "a transfer of \"Atlantis\" was dropped.");
   const both = renderApplicationReceipt(receipt);
-  assert.ok(both.indexOf("Operations that were NOT applied") < both.indexOf("Kept exactly as you wrote it"), "what was lost comes before what merely fell short");
+  assert.ok(both.indexOf("Changes that did NOT happen") < both.indexOf("Kept exactly as you wrote it"), "what was lost comes before what merely fell short");
   assert.match(both, /Do not build on anything listed above/);
 });
 
@@ -415,4 +417,62 @@ test("two facts that read the same to the player are shown once", () => {
   const view = describeReceiptForPlayer(receipt);
   assert.equal(view.count, 1);
   assert.equal(view.groups[0].notes[0].text, "The first answer broke one of the engine's rules and was written again.");
+});
+
+// The model answered a "redone" complaint inside the turn, by writing the answer
+// again. Read back next turn it opened the prompt on mistakes the model no longer
+// made, and a model primed with a mistake makes it again.
+test("a complaint already answered within the turn is the player's to read, not the model's", () => {
+  const receipt = createApplicationReceipt();
+  noteReceipt(receipt, "redone", "The date 1936-13-01 is not a date.", receiptPlayerNote("redone"));
+  assert.equal(renderApplicationReceipt(receipt), "", "nothing else to say, so nothing is said");
+  receipt.applied.events = 3;
+  const block = renderApplicationReceipt(receipt);
+  assert.match(block, /Applied: 3 events\./);
+  assert.doesNotMatch(block, /1936-13-01|Rejected and regenerated/);
+  assert.equal(describeReceiptForPlayer(receipt).groups[0].kind, "redone", "the Events panel still shows it");
+});
+
+test("the same failure turn after turn is counted, and past the limit no longer asked for", () => {
+  const first = createApplicationReceipt();
+  noteReceipt(first, "dropped", 'Event "Fall of Kassala": control of "Kasala" was dropped — no map region matches.');
+  noteReceipt(first, "dropped", 'Event "Fall of Kassala": a unit was dropped.');
+  carryRepeatedFailures(first, null);
+  assert.equal(first.notes[0].repeats, undefined);
+
+  // Next turn: the same capture under another title, and something new.
+  const second = createApplicationReceipt();
+  noteReceipt(second, "dropped", 'Event "Kassala falls": control of "Kasala" was dropped — no map region matches.');
+  noteReceipt(second, "dropped", 'Event "Kassala falls": a structure was dropped.');
+  carryRepeatedFailures(second, normalizeApplicationReceipt(JSON.parse(JSON.stringify(first))));
+  assert.equal(second.notes[0].repeats, 1);
+  assert.equal(second.notes[1].repeats, undefined);
+  const once = renderApplicationReceipt(second);
+  assert.match(once, /no map region matches\. \[this failed the same way last turn too\]/);
+  assert.doesNotMatch(once, /do not attempt it again/);
+
+  // A third time: the count survives the save, and the model is told to stop.
+  const third = createApplicationReceipt();
+  noteReceipt(third, "dropped", 'Event "Kassala taken": control of "Kasala" was dropped — no map region matches.');
+  carryRepeatedFailures(third, normalizeApplicationReceipt(JSON.parse(JSON.stringify(second))));
+  assert.equal(third.notes[0].repeats, 2);
+  const block = renderApplicationReceipt(third);
+  assert.match(block, /failed the same way 3 turns in a row: do not attempt it again in this form/);
+  assert.match(block, /is not possible as written/);
+
+  // A turn without it breaks the run.
+  const fourth = createApplicationReceipt();
+  noteReceipt(fourth, "dropped", 'Event "X": control of "Kasala" was dropped — no map region matches.');
+  carryRepeatedFailures(fourth, normalizeApplicationReceipt(createApplicationReceipt()));
+  assert.equal(fourth.notes[0].repeats, undefined);
+});
+
+test("only what was lost is counted", () => {
+  const before = createApplicationReceipt();
+  noteReceipt(before, "adjusted", 'Event "A": a fleet was moved to the sea.');
+  const now = createApplicationReceipt();
+  noteReceipt(now, "adjusted", 'Event "B": a fleet was moved to the sea.');
+  carryRepeatedFailures(now, before);
+  assert.equal(now.notes[0].repeats, undefined);
+  assert.equal(receiptNoteFingerprint({ text: '"Berlin reacts" — word for word an event already on the record.' }), "word for word an event already on the record.");
 });

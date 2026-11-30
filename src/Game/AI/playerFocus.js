@@ -136,7 +136,7 @@ export const collectPlayerMaterial = ({
     // In a shared game every order names the polity that gave it (ownerCode).
     const owner = asText(action.ownerCode);
     const label = asText(action.text || action.rawInput);
-    items.push({ kind: "order", id: asText(action.id), label: owner ? `(${owner}) ${label}` : label, overdue: action.overdue === true, required: true });
+    items.push({ kind: "order", id: asText(action.id), label: owner ? `(${owner}) ${label}` : label, overdue: action.overdue === true, overdueTurns: overdueTurnsOf(action), required: true });
   }
 
   for (const project of asArray(projects)) {
@@ -289,6 +289,17 @@ export const citeNarratedOrders = (actions, events, { isPlayerEvent = () => fals
     : event));
 };
 
+// How many skips in a row an order has gone unanswered: 0 for one that has not.
+// `overdue` alone is the first; `overdueTurns` counts on from two.
+export const overdueTurnsOf = (action) => {
+  if (action?.overdue !== true) return 0;
+  return Number.isInteger(action.overdueTurns) && action.overdueTurns > 1 ? action.overdueTurns : 1;
+};
+
+// From this many skips unanswered an order is not asked for again as it was:
+// the skip is told to give it the outcome it has, which may be its failure.
+export const OVERDUE_GIVE_UP_TURNS = 2;
+
 export const settleOrders = (actions, events, { round } = {}) => {
   const answered = new Set(asArray(events).flatMap((event) => asArray(event?.impacts?.actionIds)).map(asText).filter(Boolean));
   // The round an order was carried out in, so the advisor can tell an order it
@@ -297,14 +308,17 @@ export const settleOrders = (actions, events, { round } = {}) => {
   return asArray(actions).map((action) => {
     if (asText(action?.status) !== "planned") return action;
     if (!actionNeedsEvent(action)) {
-      const { overdue: _overdue, ...rest } = action;
+      const { overdue: _overdue, overdueTurns: _turns, ...rest } = action;
       return { ...rest, status: "resolved", ...stamp };
     }
     if (answered.has(asText(action.id))) {
-      const { overdue: _overdue, ...rest } = action;
+      const { overdue: _overdue, overdueTurns: _turns, ...rest } = action;
       return { ...rest, status: "resolved", ...stamp };
     }
-    return action.overdue === true ? action : { ...action, overdue: true };
+    // Counted, not only flagged: an order a skip cannot answer as written used
+    // to be "OVERDUE: answer it first" on every skip, forever.
+    const turns = overdueTurnsOf(action) + 1;
+    return turns > 1 ? { ...action, overdue: true, overdueTurns: turns } : { ...action, overdue: true };
   });
 };
 
@@ -396,6 +410,14 @@ const MATERIAL_HEADINGS = {
 // `ordersAbove`: the prompt lists the orders with their ids and words already
 // (a time skip's [This Round], promptContext.js buildActionHistoryText ids), so
 // they are named here by id alone.
+const overdueNote = (order) => {
+  if (!order?.overdue) return "";
+  const turns = Number(order.overdueTurns) || 1;
+  if (turns < OVERDUE_GIVE_UP_TURNS) return " (OVERDUE: carried over unanswered from the last period; answer it first)";
+  return ` (OVERDUE for ${turns} periods in a row: it has not been carried out as ordered. Give it the outcome it has now — `
+    + "done, partly done, stalled or failed, and why — in an event that lists its id; do not leave it for another period)";
+};
+
 export const buildPlayerFocusDirective = ({ focus, worldShare = 0, material = [], playerName = "", ordersAbove = false } = {}) => {
   const level = levelOf(focus);
   const player = asText(playerName) || "the player's polity";
@@ -415,7 +437,7 @@ export const buildPlayerFocusDirective = ({ focus, worldShare = 0, material = []
   ];
   if (orders.length) {
     lines.push("", `ORDERS${ordersAbove ? " (their words are under [This Round] above, by the same ids)" : ""} — every one gets an outcome this period (success, partial success, delay or failure), in an event that lists its id in actionIds. One event may answer several orders when they are genuinely the same thing.`);
-    for (const order of orders) lines.push(`- [${order.id}]${ordersAbove ? "" : ` ${order.label}`}${order.overdue ? " (OVERDUE: carried over unanswered from the last period; answer it first)" : ""}`);
+    for (const order of orders) lines.push(`- [${order.id}]${ordersAbove ? "" : ` ${order.label}`}${overdueNote(order)}`);
   }
   if (due.length) {
     lines.push("", `DUE THIS PERIOD — each gets an outcome in an event that names the Project exactly: reached, slipped or missed. Never leave a date behind with nothing said.`);

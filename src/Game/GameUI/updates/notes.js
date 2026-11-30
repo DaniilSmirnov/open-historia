@@ -92,6 +92,59 @@ const NEW_UPDATES = [
     ],
   },
   {
+    // "Search for countries only works in English" (the owner, 2026-11-30): runtime/countrySearch.js finds a country by
+    // its name in any shipped language, in the country pickers, the chat picker and the Rostra search.
+    id: "2026-11-countries-found-in-any-language",
+    kind: "minor",
+    date: "2026-11-30",
+    channel: "beta",
+    banners: [
+      {
+        title: "Find a country in your own language",
+        items: [
+          "Searching for a country now works with its name in any language, not only English.",
+          "Capitals, accents and spelling variants no longer get in the way.",
+        ],
+      },
+    ],
+  },
+  {
+
+    // "the game's AI contradicts itself and keeps on the same mistakes" (the owner, 2026-11-30): the turn's receipt no longer
+    // reads back mistakes already redone within the turn and counts a failure that repeats; an order unanswered for two skips is
+    // asked for its outcome; a long skip's later segments are told the territory the earlier ones changed; one order of rules.
+    id: "2026-12-steadier-ai",
+    kind: "minor",
+    date: "2026-12-01",
+    banners: [
+      {
+        title: "A steadier storyteller",
+        items: [
+          "The AI no longer dwells on mistakes it already corrected, so it stops repeating them turn after turn.",
+          "Something the game refused twice in a row is not asked for again: an order stuck that long now gets its outcome, even if it failed.",
+          "In a long time skip, land taken early in the skip stays taken, and later months no longer fight over it again.",
+          "The AI follows one clear order of rules, so the Game Master's reminders and the scenario's rules win the same way every time.",
+        ],
+      },
+    ],
+  },
+  {
+    // "Not all countries have flags" (the owner, 2026-11-30): runtime/countryFlags.js now knows nine more territories and the home nations.
+    id: "2026-11-more-flags",
+    kind: "minor",
+    date: "2026-11-30",
+    channel: "beta",
+    banners: [
+      {
+        title: "More countries have their flags",
+        items: [
+          "Gibraltar, Niue, Norfolk Island, the Pitcairn Islands, Christmas Island, the Cocos Islands, Sint Maarten, Saint Martin and the British Indian Ocean Territory now show their own flags.",
+          "England, Scotland, Wales and Northern Ireland are found by name too.",
+        ],
+      },
+    ],
+  },
+  {
     // "remove the reccomended thing from command code on the popup when you start a game and dont have a configured key"
     // (the owner, 2026-11-10): GameUI/apiSetupPrompt.jsx ChoiceCard has no recommended badge or highlight.
     id: "2026-11-setup-choices-alike",

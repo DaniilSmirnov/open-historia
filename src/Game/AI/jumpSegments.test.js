@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import {
   SEGMENTED_JUMP_MIN_DAYS,
   buildSegmentBriefing,
+  buildSegmentMapChanges,
   STORYLINE_INSTRUCTION,
   buildSegmentInstruction,
   eventCountRangeForDays,
@@ -271,4 +272,33 @@ test("mergeSegmentPayloads carries every segment's ledger records through the me
   assert.deepEqual(merged.relationUpdates, ["A~B~-40~strained~1~note"]);
   assert.equal(merged.agreementUpdates.length, 1);
   assert.equal(merged.events.length, 3);
+});
+
+// The world is not advanced between segments, and the prompt says the map
+// outranks the events: a city segment 1 took was still the old owner's to
+// segment 2. The territory the earlier segments changed is told as the state.
+test("a later segment is told the territory the earlier ones changed, the latest word per region", () => {
+  const prior = [
+    { title: "Fall of Kassala", impacts: { regionControlOps: [{ op: "control", regionName: "Kassala", fromCode: "Egypt", toCode: "Italy" }] } },
+    { title: "Treaty", impacts: { regionTransfers: [{ regionName: "Ogaden", toCode: "Italy" }] } },
+    { title: "Counterattack", impacts: { regionControlOps: [{ op: "control", regionName: "Kassala", fromCode: "Italy", toCode: "Egypt" }] } },
+    { title: "Quiet", impacts: {} },
+  ];
+  assert.equal(buildSegmentMapChanges(prior), "- Ogaden: now belongs to Italy\n- Kassala: now held by Egypt");
+  assert.equal(buildSegmentMapChanges([{ title: "No map" }]), "");
+
+  const text = buildSegmentInstruction({
+    segmentIndex: 1, segmentCount: 2, minEvents: 3, maxEvents: 6,
+    durationLabel: "6 months", segmentDurationLabel: "3 months",
+    originDate: "1936-01-01", targetDate: "1936-07-01", segmentTargetDate: "1936-07-01",
+    priorEvents: prior,
+  });
+  assert.match(text, /\[Territory Already Changed This Round\]\nThe map and records above show the world as it stood when this round began\./);
+  assert.match(text, /this list is the current state/);
+  assert.ok(text.indexOf("[What Has Already Happened This Round]") < text.indexOf("[Territory Already Changed This Round]"));
+
+  const first = buildSegmentInstruction({ segmentIndex: 0, segmentCount: 2, minEvents: 3, maxEvents: 6, priorEvents: prior });
+  assert.doesNotMatch(first, /Territory Already Changed/, "the first segment has nothing before it");
+  const quiet = buildSegmentInstruction({ segmentIndex: 1, segmentCount: 2, minEvents: 3, maxEvents: 6, priorEvents: [{ title: "Quiet" }] });
+  assert.doesNotMatch(quiet, /Territory Already Changed/, "nothing changed, nothing said");
 });

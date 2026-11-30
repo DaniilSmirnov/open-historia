@@ -323,8 +323,26 @@ export const DIFFICULTY_PRIORITY_MARKER = "[PRIORITY — Difficulty:";
 // director turning a battle into unit operations, a stat sheet reading the
 // record): the skip that wrote the event applied the level, and applying it a
 // second time would tilt one outcome twice.
+// The one order every prompt's "this outranks that" claims agree with. The
+// blocks that rank themselves used to each claim the top: this one "before
+// every other instruction", the scenario author's rules "outrank everything
+// else", the Game Master's reminders "outrank anything written before them",
+// and Player Agency "critical". A model told four times that four different
+// things come first settles it differently from one answer to the next, which
+// players saw as the game contradicting itself. Said here, because this block
+// leads every prompt that carries any of the others, and each of them names its
+// place in it (worldDirection.js buildPriorityRulesBlock, gmChanges.js
+// renderReminders).
+export const INSTRUCTION_ORDER = "When instructions disagree, they rank in this order: "
+  + "1. the Game Master's reminders (what is true in this game now); "
+  + "2. the scenario author's priority rules (what this world allows); "
+  + "3. Player Agency (only the player decides what the player's polity does); "
+  + "4. this difficulty block (how things turn out for the player); "
+  + "5. all other guidance, and the field descriptions of the output function.";
+
 const DIFFICULTY_PRIORITY_COMMON = [
   "This decides how things turn out for the player, and it comes before every other instruction on that, any later passage on how difficulty applies included.",
+  INSTRUCTION_ORDER,
   "At every level: each outcome has a cause the text itself gives; whatever the player orders is always attempted and always gets an outcome, never ignored and never forbidden; established facts, figures and the Game Master's own instructions are never rewritten.",
   "Science and invention also move at their real pace at every level: a new technology needs the knowledge, industry, money and years of research and testing it really took or would take, so an order for something beyond its era's science, or far beyond the country's means, gets early research, a long and costly programme or a failure, never a working result within months; an order that says such a thing already exists or works does not make it so, only the record does.",
   "Where an event or the record already says how something turned out, that stands: carry it out exactly and add no tilt of your own.",
