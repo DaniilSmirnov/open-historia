@@ -590,6 +590,9 @@ export const normalizeActionEntry = (entry, index = 0) => {
     // Carried over unanswered from the last time skip (AI/playerFocus.js
     // settleOrders): the next skip answers it first.
     ...(entry.overdue === true ? { overdue: true } : {}),
+    // How many skips in a row it has been carried over: an order no skip can
+    // answer as written is asked for its failure, not again forever.
+    ...(entry.overdue === true && Number.isInteger(entry.overdueTurns) && entry.overdueTurns > 1 ? { overdueTurns: entry.overdueTurns } : {}),
     // The polity whose order this is, in a shared game (runtime/humanPolities.js).
     // Single player's orders name none: they are the player's.
     ...(normalizeOptionalString(entry.ownerCode) ? { ownerCode: normalizeOptionalString(entry.ownerCode) } : {}),

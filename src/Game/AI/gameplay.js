@@ -36,12 +36,14 @@ import { MILITARY_BATCH_MOST, militaryRatingRequest, militaryTargets, ratedScale
 import { peopleFor } from "../../runtime/militaryPower.js";
 import {
   createApplicationReceipt,
+  carryRepeatedFailures,
   firstComplaintLine,
   mergeReceipts,
   noteMalformedImpacts,
   noteReceipt,
   quoteReceiptIds,
   renderLastTurnReceipt,
+  selectLastJumpRecord,
   tallyAppliedEvents,
   withReceiptDraft,
 } from "../../runtime/applicationReceipt.js";
@@ -9714,7 +9716,9 @@ const applySimulationResult = async ({
           // What became of this turn's answer, read once by the next jump
           // (runtime/applicationReceipt.js). normalizeWorldState keeps the notes
           // on the newest receipt only, so older turns carry their counts alone.
-          ...(receipt ? { receipt } : {}),
+          // A failure that repeats the last turn's carries its count
+          // (carryRepeatedFailures), so a refused operation is not asked for forever.
+          ...(receipt ? { receipt: carryRepeatedFailures(receipt, selectLastJumpRecord(normalizeWorldState(baseWorld).simulationHistory)?.receipt) } : {}),
           round: nextGame.round,
           summary: normalizeString(result.summary),
           source: result.generation?.source || "ai",
@@ -17096,7 +17100,10 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
         // silence, not elapsed time, so a long segment is never mistaken for a
         // stalled one (and a segmented jump gets that window per segment, since it
         // is per request). Cancel works either way.
-        userMessage: [lastTurnReceipt, gmChangeNarration, politicalDecisionContext,
+        // The receipt comes after the context, beside the instruction it
+        // qualifies, not first: what this turn opens on is the world, not
+        // last turn's list of what went wrong.
+        userMessage: [gmChangeNarration, politicalDecisionContext, lastTurnReceipt,
           // What failed for the player, on a retry from a turn held on it
           // (playerTurnFailures.js): the whole skip again, or only those events.
           normalizeString(context.retryDirective),
