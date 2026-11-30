@@ -45,6 +45,25 @@ const ISO3_TO_ISO2 = {
     TZA: "TZ", UGA: "UG", UKR: "UA", UMI: "UM", URY: "UY", USA: "US", UZB: "UZ", VAT: "VA", VCT: "VC",
     VEN: "VE", VGB: "VG", VIR: "VI", VNM: "VN", VUT: "VU", WLF: "WF", WSM: "WS", XKO: "XK",
     YEM: "YE", ZAF: "ZA", ZMB: "ZM", ZWE: "ZW",
+    // Territories the default map folds into a parent, but whose own ISO codes a
+    // scenario, import or AI-named polity can still use. Their flags ship in public/flags/.
+    CCK: "CC", CXR: "CX", GIB: "GI", IOT: "IO", MAF: "MF", NFK: "NF", NIU: "NU", PCN: "PN", SXM: "SX",
+};
+
+// Names for the same territories (and the UK's home nations), which are not in
+// the generated name table because the map has no region of their own.
+const EXTRA_NAME_TO_ALPHA2 = {
+    "cocos islands": "cc", "cocos (keeling) islands": "cc", "keeling islands": "cc",
+    "christmas island": "cx",
+    "gibraltar": "gi",
+    "british indian ocean territory": "io",
+    "saint martin": "mf", "st. martin": "mf", "collectivity of saint martin": "mf",
+    "norfolk island": "nf",
+    "niue": "nu",
+    "pitcairn islands": "pn", "pitcairn": "pn", "pitcairn island": "pn",
+    "sint maarten": "sx", "saint maarten": "sx",
+    "england": "gb-eng", "scotland": "gb-sct", "wales": "gb-wls", "northern ireland": "gb-nir",
+    "european union": "eu", "united nations": "un",
 };
 
 // Reverse lookup used when an imported/custom map knows a country by its
@@ -110,7 +129,7 @@ export const countryGidFromIdentity = (owner) => {
 export const gidToAlpha2 = (owner) => {
     if (!owner) return null;
     const raw = String(owner).trim();
-    const byName = NAME_TO_ALPHA2[raw.toLowerCase()];
+    const byName = NAME_TO_ALPHA2[raw.toLowerCase()] ?? EXTRA_NAME_TO_ALPHA2[raw.toLowerCase()];
     if (byName) return byName;
     const code = raw.toUpperCase();
     const iso3 = DISPUTED_TERRITORY_PARENT[code] ?? SPECIAL_TERRITORY_PARENT[code] ?? code;
@@ -168,7 +187,7 @@ export const listBuiltInFlags = () =>
 // Regional-indicator flag emoji (e.g. "us" -> 🇺🇸) for a GID_0 code, or null.
 export const flagEmojiFromGid = (gid0) => {
     const alpha2 = gidToAlpha2(gid0);
-    if (!alpha2) return null;
+    if (!alpha2 || !/^[a-z]{2}$/.test(alpha2)) return null;
     return alpha2
         .toUpperCase()
         .replace(/./g, (ch) => String.fromCodePoint(0x1f1e6 + ch.charCodeAt(0) - 65));

@@ -73,6 +73,22 @@ const NEW_UPDATES = [
     ],
   },
   {
+    // "Not all countries have flags" (the owner, 2026-11-30): runtime/countryFlags.js now knows nine more territories and the home nations.
+    id: "2026-11-more-flags",
+    kind: "minor",
+    date: "2026-11-30",
+    channel: "beta",
+    banners: [
+      {
+        title: "More countries have their flags",
+        items: [
+          "Gibraltar, Niue, Norfolk Island, the Pitcairn Islands, Christmas Island, the Cocos Islands, Sint Maarten, Saint Martin and the British Indian Ocean Territory now show their own flags.",
+          "England, Scotland, Wales and Northern Ireland are found by name too.",
+        ],
+      },
+    ],
+  },
+  {
     // "remove the reccomended thing from command code on the popup when you start a game and dont have a configured key"
     // (the owner, 2026-11-10): GameUI/apiSetupPrompt.jsx ChoiceCard has no recommended badge or highlight.
     id: "2026-11-setup-choices-alike",
