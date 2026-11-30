@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { countryMatchesQuery } from "../../runtime/countrySearch.js";
 import Map from "ol/Map";
 import View from "ol/View";
 import TileLayer from "ol/layer/Tile";
@@ -304,9 +305,9 @@ const CountryPickerMap = ({
   );
 
   const filteredOptions = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     return q
-      ? countryOptions.filter((c) => `${c.name} ${c.code}`.toLowerCase().includes(q))
+      ? countryOptions.filter((c) => countryMatchesQuery(c.name, q, c.code))
       : countryOptions;
   }, [countryOptions, query]);
   // The rows the list shows: the first few, and more of them once a search has

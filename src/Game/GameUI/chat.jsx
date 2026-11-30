@@ -1,4 +1,5 @@
 /*! Open Historia — portions (era diplomacy + mobile panel sizing) © 2026 Nicholas Krol, AGPL-3.0-or-later (see LICENSE). */
+import { countryMatchesQuery } from "../../runtime/countrySearch.js";
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { APP_HEIGHT, SAFE_BOTTOM, SAFE_LEFT, SAFE_RIGHT, SAFE_TOP, isTouchPrimary, useCanHover, useTouchPrimary } from "../../runtime/mobileUi.js";
 import { isComposerSendKey } from "../../runtime/composerKeys.js";
@@ -1079,7 +1080,7 @@ const CountrySelectorModal = ({
     // tile marks another selected without highlighting it. countryList.js fixes
     // the source of the duplicates; this makes the picker safe from any source.
     const filtered = useMemo(
-        () => dedupeByName(countries).filter(c => c.name.toLowerCase().includes(search.toLowerCase())),
+        () => dedupeByName(countries).filter(c => countryMatchesQuery(c.name, search, c.code)),
         [countries, search],
     );
     const filteredFlagUrls = useCountryFlagUrls(filtered);
@@ -3453,7 +3454,7 @@ const SpyView = ({ playerCountry, gameDate, countries, loadingCountries, panelOp
     operationLog.slice(0, 3).forEach((record) => recentItems.push({ kind: "operation", title: `${OPERATION_LABELS[record.kind]} · ${record.target}`, meta: record.date || "", text: operationOutcomeText(record) }));
     recentItems.sort((a, b) => String(b.meta || "").localeCompare(String(a.meta || "")));
 
-    const filteredCountries = countryRows.filter((country) => String(country.name || "").toLowerCase().includes(countryQuery.trim().toLowerCase()));
+    const filteredCountries = countryRows.filter((country) => countryMatchesQuery(country.name, countryQuery, country.code));
     const selectedCountryRecord = countryByName(selectedCountry || filteredCountries[0]?.name || "");
     const selectedSpy = spies.find((spy) => sameCountry(spy.target, selectedCountryRecord?.name));
     const selectedRawEntry = intercepts[selectedCountryRecord?.name] || Object.entries(intercepts).find(([target]) => sameCountry(target, selectedCountryRecord?.name))?.[1] || null;
