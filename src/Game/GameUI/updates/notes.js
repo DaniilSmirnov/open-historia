@@ -54,6 +54,23 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // "Search for countries only works in English" (the owner, 2026-11-30): runtime/countrySearch.js finds a country by
+    // its name in any shipped language, in the country pickers, the chat picker and the Rostra search.
+    id: "2026-11-countries-found-in-any-language",
+    kind: "minor",
+    date: "2026-11-30",
+    channel: "beta",
+    banners: [
+      {
+        title: "Find a country in your own language",
+        items: [
+          "Searching for a country now works with its name in any language, not only English.",
+          "Capitals, accents and spelling variants no longer get in the way.",
+        ],
+      },
+    ],
+  },
+  {
     // "remove the reccomended thing from command code on the popup when you start a game and dont have a configured key"
     // (the owner, 2026-11-10): GameUI/apiSetupPrompt.jsx ChoiceCard has no recommended badge or highlight.
     id: "2026-11-setup-choices-alike",
