@@ -150,6 +150,7 @@ import { ADVISOR_MEMORY_DIRECTIVE, advisorMemoryContextEntry, latestAdvisorMemor
 import { ADVISOR_RECIPIENT_TYPES, advisorOfficeStatus, advisorRecipientForReply, advisorRecipientType, assertAdvisorRecipientCanReply, chiefAdvisorProfile } from "../../runtime/advisorThreads.js";
 import { describeChiefAdvisorOverride } from "./advisorPersona.js";
 import { buildCharacterSystemPrompt } from "./characterConversations.js";
+import { buildInstitutionConversationBrief } from "./institutionConversation.js";
 import { createConversationGeneration, removeEntry } from "./liveConversation.js";
 import { createAdvisorSessionRegistry } from "./advisorSessions.js";
 import { buildDiplomaticPoliticalContext } from "./diplomaticPoliticalContext.js";
@@ -3671,11 +3672,17 @@ async function buildAdvisorSystemPrompt({ recipient = null } = {}) {
             readJson(JSON_URLS.world, { defaultValue: {} }),
         ]);
         const visible = await viewAsSeen({ game: savedGame, events: savedEvents, world: savedWorld });
+        // An organization's secretariat also knows its own record, as the
+        // player could read it in the Institutions tab.
+        const institutionBrief = advisorRecipientType(recipient) === ADVISOR_RECIPIENT_TYPES.INSTITUTION
+            ? buildInstitutionConversationBrief({ world: visible.world, institutionId: recipient.institutionId, playerCountry: visible.game?.country })
+            : "";
         return {
             systemPrompt: `${buildCharacterSystemPrompt({
                 recipient,
                 gameData: visible.game,
                 eventData: visible.events,
+                institutionBrief,
             })}\n\n${chatLanguageDirective()}`,
             lookups: null,
         };

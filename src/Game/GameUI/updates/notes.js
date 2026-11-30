@@ -54,6 +54,44 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // "Давай добавим в игру существующие международные организации и возможность общаться с организациями"
+    // (the owner, 2026-11-30): the Institutions tab offers the real organizations of the game's date
+    // (runtime/realInstitutions.js, members found by AI/realInstitutionJoin.js), and "Write to the
+    // organization" opens a conversation with its secretariat in the advisor (AI/institutionConversation.js).
+    id: "2026-11-assembly-of-nations",
+    kind: "major",
+    date: "2026-11-30",
+    banners: [
+      {
+        theme: "assembly",
+        title: "The Assembly of Nations",
+        subtitle: "Real organizations, in their own time",
+        lead: "The organizations that shaped history can now join your game, the ones that existed in its year, and any government can write to them.",
+        sections: [
+          {
+            heading: "Real organizations",
+            icon: "people",
+            items: [
+              "The Institutions tab has a new list, Real organizations: those that existed on your game's date and are not in the world yet.",
+              "Around sixty to choose from, from the German Confederation of 1815 to the United Nations, the Warsaw Pact, OPEC and the Eurasian Economic Union.",
+              "Bring one into the game and its members on that date are found among the world's countries.",
+            ],
+          },
+          {
+            heading: "Write to the organization",
+            icon: "book",
+            items: [
+              "Every organization's page has Write to the organization, open to any government, member or not.",
+              "Its secretary-general or secretariat answers in the advisor's conversations, from what the organization knows of itself.",
+              "A non-member is told only the public record; a member's government also hears about the business before the members.",
+            ],
+          },
+        ],
+        button: "Take your seat",
+      },
+    ],
+  },
+  {
     // "Search for countries only works in English" (the owner, 2026-11-30): runtime/countrySearch.js finds a country by
     // its name in any shipped language, in the country pickers, the chat picker and the Rostra search.
     id: "2026-11-countries-found-in-any-language",

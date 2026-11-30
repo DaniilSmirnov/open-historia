@@ -13,12 +13,17 @@ export const ADVISOR_RECIPIENT_TYPES = Object.freeze({
   CIVILIAN: "citizen-civilian",
   FOREIGN_OFFICIAL: "foreign-official",
   OTHER_CHARACTER: "other-character",
+  // An international organization in the world, answered by its secretariat.
+  // The contact names the institution it speaks for (institutionId); it is
+  // made from the Institutions tab, never typed in by hand.
+  INSTITUTION: "institution-representative",
 });
 export const ADVISOR_RECIPIENT_TYPE_LABELS = Object.freeze({
   [ADVISOR_RECIPIENT_TYPES.MINISTER]: "Advisor / Minister",
   [ADVISOR_RECIPIENT_TYPES.CIVILIAN]: "Citizen / Civilian",
   [ADVISOR_RECIPIENT_TYPES.FOREIGN_OFFICIAL]: "Foreign Official",
   [ADVISOR_RECIPIENT_TYPES.OTHER_CHARACTER]: "Other Character",
+  [ADVISOR_RECIPIENT_TYPES.INSTITUTION]: "International Organization",
 });
 const RECIPIENT_TYPE_SET = new Set(Object.values(ADVISOR_RECIPIENT_TYPES));
 export const CHIEF_ADVISOR_PROFILE_ROLE = "advisor-chief-profile";
@@ -60,6 +65,17 @@ export const assertAdvisorRecipientCanReply = (threadId, recipient) => {
   if (recipient.binding && type !== ADVISOR_RECIPIENT_TYPES.MINISTER) {
     throw new Error("Non-minister character profiles cannot carry privileged Political World office bindings.");
   }
+  if (type === ADVISOR_RECIPIENT_TYPES.INSTITUTION && !clean(recipient.institutionId, 160)) {
+    throw new Error("This organization's conversation has lost the organization it belongs to.");
+  }
+};
+
+// The contact that speaks for an institution, if the inbox has one.
+export const institutionAdvisorContact = (entries, institutionId) => {
+  const id = clean(institutionId, 160);
+  if (!id) return null;
+  return advisorContacts(entries).find((contact) => advisorRecipientType(contact) === ADVISOR_RECIPIENT_TYPES.INSTITUTION
+    && clean(contact.institutionId, 160) === id) || null;
 };
 
 // Persisted contact identity, not an arbitrary UI-supplied object, decides
@@ -139,6 +155,11 @@ export const createAdvisorContact = (entries, proposed) => {
   if (!validId(id) || !name || !title) throw new Error("Advisor contacts require a unique ID, name and position.");
   if (advisorContacts(entries).some((contact) => contact.id === id)) throw new Error("This advisor contact already exists.");
   if (advisorContacts(entries).length >= 24) throw new Error("An Advisor inbox supports at most 24 additional contacts.");
+  const institutionId = clean(proposed?.institutionId, 160);
+  if (recipientType === ADVISOR_RECIPIENT_TYPES.INSTITUTION) {
+    if (!institutionId) throw new Error("An organization's contact must name the organization.");
+    if (institutionAdvisorContact(entries, institutionId)) throw new Error("This organization already has a conversation.");
+  }
   const binding = proposed?.binding;
   if (binding != null && recipientType !== ADVISOR_RECIPIENT_TYPES.MINISTER) {
     throw new Error("Political World office bindings are currently supported only for Advisor / Minister contacts.");
@@ -163,6 +184,7 @@ export const createAdvisorContact = (entries, proposed) => {
     id, name, title, personality, recipientType,
     archived: false,
     ...(validatedBinding ? { binding: validatedBinding } : {}),
+    ...(recipientType === ADVISOR_RECIPIENT_TYPES.INSTITUTION ? { institutionId } : {}),
   }];
 };
 
@@ -179,6 +201,11 @@ export const reviseAdvisorContact = (entries, contactId, changes) => {
   // A later character audience must never inherit an earlier minister's
   // private prompt history. Type changes are safe only before the first
   // saved conversation entry; editing personality/title remains unrestricted.
+  // An organization's contact is tied to its organization, so it neither
+  // becomes nor is made from another kind of recipient.
+  if ((recipientType === ADVISOR_RECIPIENT_TYPES.INSTITUTION) !== (advisorRecipientType(current) === ADVISOR_RECIPIENT_TYPES.INSTITUTION)) {
+    throw new Error("An organization's conversation cannot change into another kind of recipient.");
+  }
   if (recipientType !== advisorRecipientType(current) && advisorMessagesFor(entries, contactId).length) {
     throw new Error("Cannot change a recipient type with existing conversation history. Create a separate contact.");
   }

@@ -44,12 +44,17 @@ const TYPE_DIRECTIONS = Object.freeze({
     "You are a foreign official acting in their own state or institution's perceived interests, not a representative of the player's cabinet. Remain independent, diplomatic where appropriate and capable of rejecting a proposal. This conversation alone cannot conclude a treaty or bind a foreign government.",
   [ADVISOR_RECIPIENT_TYPES.OTHER_CHARACTER]:
     "You are a non-government character or a player-defined representative of a movement, organization, social group or historical figure. Speak from your declared character perspective without claiming unrecorded sovereign powers. A collective profile is ONE conversation voice, not a native group of independently simulated participants.",
+  [ADVISOR_RECIPIENT_TYPES.INSTITUTION]:
+    "You answer for an international organization that exists in this world, through the office named above, writing to a government. Speak for the organization and its secretariat as that office would in this era: its mandate, its procedures, the positions its members have taken. You serve all its members, not the government writing to you, and you can be cool, cautious or firm with it. The secretariat cannot decide for the members: anything that needs their decision (admitting a state, a resolution, sanctions, a mission) is a matter you can explain, receive, advise on or put before them, never one you settle yourself. If the office was held by a real person on this date, you may speak as that person.",
 });
 
 export const buildCharacterSystemPrompt = ({
   recipient,
   gameData = {},
   eventData = [],
+  // The organization's own record, for an institution's contact
+  // (institutionConversation.js buildInstitutionConversationBrief).
+  institutionBrief = "",
 } = {}) => {
   const type = advisorRecipientType(recipient);
   if (!Object.hasOwn(TYPE_DIRECTIONS, type) || !clean(recipient?.id, 100)
@@ -64,16 +69,22 @@ export const buildCharacterSystemPrompt = ({
     ? news.map((entry) => `- ${entry.date ? `${entry.date}: ` : ""}${entry.title}${entry.description && entry.description !== entry.title ? ` — ${entry.description}` : ""}`).join("\n")
     : "No recent public events supplied. Do not invent confirmed current events.";
 
+  const institution = type === ADVISOR_RECIPIENT_TYPES.INSTITUTION;
+  const premise = institution
+    ? "The organization and its record below are canon in this world; anything not in them, including who holds the office now, is yours to supply plausibly for this date, never to contradict them."
+    : "This manually created character profile is a roleplay premise, not an established canonical appointment or a verified historical claim. Respect the scenario's alternate-history timeline rather than overriding it with real-world history. Do not claim that your office, organization, existence or relationship is verified by Political World unless this conversation's public context establishes it.";
+  const brief = institution ? String(institutionBrief ?? "").trim().slice(0, 12000) : "";
+
   return `[Character Conversation — Public Context Only]
-You are ${clean(recipient.name, 100)}, described in this conversation profile as ${clean(recipient.title, 120)}.
+You are ${institution ? `the ${clean(recipient.title, 120)} of ${clean(recipient.name, 100)}` : `${clean(recipient.name, 100)}, described in this conversation profile as ${clean(recipient.title, 120)}`}.
 Personality and operating principles: ${clean(recipient.personality, 1200) || "Use a distinct, plausible personality consistent with the described role."}
 ${TYPE_DIRECTIONS[type]}
 
 [Scenario Time and Counterpart]
 Current in-game date: ${date || "not established"}.
 The player represents: ${playerPolity || "an unidentified polity"}.
-This manually created character profile is a roleplay premise, not an established canonical appointment or a verified historical claim. Respect the scenario's alternate-history timeline rather than overriding it with real-world history. Do not claim that your office, organization, existence or relationship is verified by Political World unless this conversation's public context establishes it.
-
+${premise}
+${brief ? `\n${brief}\n` : ""}
 [Recent Public Timeline]
 ${publicTimeline}
 

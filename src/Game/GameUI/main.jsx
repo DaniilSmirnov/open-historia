@@ -48,6 +48,7 @@ import { FallbackSwitchNotice } from "./fallbackSwitchNotice.jsx";
 import { AgentWaitingNotice } from "./agentWaitingNotice.jsx";
 import { BordersFallbackNotice } from "./bordersFallbackNotice.jsx";
 import { PromptLimitNotice } from "./promptLimitNotice.jsx";
+import { WRITE_TO_INSTITUTION_EVENT } from "./institutionCorrespondence.js";
 import { PLAYER_ACTIVITY_EVENTS, createPlayerActivity } from "../../runtime/playerActivity.js";
 import { MAP_SETTING_KEYS, useMapSettingDefaultOn } from "../../runtime/mapSettings.js";
 
@@ -350,6 +351,9 @@ const Main = ({
   // button) opens it wanting to prime the conversation, rather than opening it
   // blank. Consumed (cleared) once AdvisorPanel has placed it in its input.
   const [pendingAdvisorPrompt, setPendingAdvisorPrompt] = useState("");
+  // An organization the player chose to write to (the Institutions tab's
+  // "Write to the organization"): the advisor opens on its conversation.
+  const [pendingAdvisorInstitution, setPendingAdvisorInstitution] = useState(null);
   // The polity a map card's Stats button asked the Country drawer to show.
   // Consumed (cleared) once the drawer's Stats pane has taken it, so the flag
   // button still opens the drawer on the player's own country.
@@ -588,6 +592,19 @@ const Main = ({
     setIsCountryOpen(false);
     setIsAdvisorOpen(true);
     if (typeof seedPrompt === "string" && seedPrompt) setPendingAdvisorPrompt(seedPrompt);
+  }, []);
+
+  useEffect(() => {
+    const onWriteToInstitution = (event) => {
+      const institution = event?.detail?.institution;
+      if (!institution?.id) return;
+      setIsCountryOpen(false);
+      setIsWarRoomOpen(false);
+      setIsAdvisorOpen(true);
+      setPendingAdvisorInstitution({ ...institution, nonce: Date.now() });
+    };
+    window.addEventListener(WRITE_TO_INSTITUTION_EVENT, onWriteToInstitution);
+    return () => window.removeEventListener(WRITE_TO_INSTITUTION_EVENT, onWriteToInstitution);
   }, []);
 
   // The drawer's width and the offset of the HUD beside it both read one CSS
@@ -890,6 +907,8 @@ const Main = ({
             onOpenProjects={() => { setActionsTab({ tab: "projects" }); setActiveBottomPanel("actions"); if (isMobile) setIsAdvisorOpen(false); }}
             requestedPrompt={pendingAdvisorPrompt}
             onConsumeRequest={() => setPendingAdvisorPrompt("")}
+            requestedInstitution={pendingAdvisorInstitution}
+            onConsumeInstitution={() => setPendingAdvisorInstitution(null)}
           />
         )}
       </Suspense>

@@ -111,7 +111,9 @@ export default function AdvisorRecipients({
       {(selected || chiefProfile) && <div className="oh-advisor-recipient-title">{selected ? selected.title : chiefTitle}{selected?.binding ? " · Political World" : ""}</div>}
       {selected && advisorRecipientType(selected) !== ADVISOR_RECIPIENT_TYPES.MINISTER && (
         <div role="status" style={{ ...subtle, marginTop: 5 }}>
-          This character uses only the public scenario timeline and their own conversation history. Private government records and diplomacy are not shared.
+          {advisorRecipientType(selected) === ADVISOR_RECIPIENT_TYPES.INSTITUTION
+            ? "The organization answers from its own record and the public timeline. What it says commits no one: its members decide in its Council."
+            : "This character uses only the public scenario timeline and their own conversation history. Private government records and diplomacy are not shared."}
         </div>
       )}
       {expanded && (
@@ -160,11 +162,14 @@ export default function AdvisorRecipients({
               <strong style={{ fontSize: "0.75rem" }}>{editor === "new" ? "Add recipient" : editor === "chief" ? "Edit chief advisor" : "Edit recipient"}</strong>
               {editor !== "chief" && (
                 <label style={subtle}>Recipient type
-                  <select style={field} value={draft.recipientType} disabled={busy || saving || Boolean(draft.binding)} onChange={(event) => setDraft((old) => ({
+                  <select style={field} value={draft.recipientType} disabled={busy || saving || Boolean(draft.binding) || draft.recipientType === ADVISOR_RECIPIENT_TYPES.INSTITUTION} onChange={(event) => setDraft((old) => ({
                     ...old, recipientType: event.target.value, binding: null, officeKey: "",
                   }))}>
                     {!ADVISOR_RECIPIENT_TYPE_LABELS[draft.recipientType] && <option value="">Unsupported recipient type</option>}
-                    {Object.entries(ADVISOR_RECIPIENT_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    {Object.entries(ADVISOR_RECIPIENT_TYPE_LABELS)
+                      // An organization's conversation is opened from the Institutions tab, never typed in here.
+                      .filter(([value]) => value !== ADVISOR_RECIPIENT_TYPES.INSTITUTION || draft.recipientType === value)
+                      .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </label>
               )}
