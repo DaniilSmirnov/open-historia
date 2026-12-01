@@ -54,6 +54,50 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // "I love EU4 and HOI3 and want the map to look like that" (the fork's owner, 2026-11-30):
+    // the Strategy basemap (Map/strategyMap.js), painted from open elevation tiles.
+    id: "2026-12-strategy-map",
+    kind: "major",
+    date: "2026-12-01",
+    banners: [
+      {
+        theme: "strategyMap",
+        title: "The Strategy Map",
+        subtitle: "The world painted like a campaign map",
+        lead: "A new map style, Strategy, draws the world as a grand strategy game does: seas painted in bands of depth, mountains shaded through every country, bold colours and heavy borders, all on a fine paper grain.",
+        sections: [
+          {
+            heading: "Land and sea",
+            icon: "map",
+            items: [
+              "Seas are painted in bands of depth, pale along the coasts and deep blue far out.",
+              "Mountains and valleys are shaded through each country's colour, so the ground reads at a glance.",
+              "A fine paper grain lies over the whole map.",
+            ],
+          },
+          {
+            heading: "Countries and borders",
+            icon: "flag",
+            items: [
+              "Country colours are bold and nearly solid.",
+              "Borders between countries are darker and heavier.",
+              "Province lines are inked in dark brown and appear earlier as you zoom in.",
+            ],
+          },
+          {
+            heading: "Where to find it",
+            icon: "gear",
+            items: [
+              "Pick Strategy as the basemap in a game's Settings, under Map.",
+              "Or make it your default basemap in the main menu's Settings, for every real-world scenario.",
+            ],
+          },
+        ],
+        button: "To the war table",
+      },
+    ],
+  },
+  {
     // "remove the reccomended thing from command code on the popup when you start a game and dont have a configured key"
     // (the owner, 2026-11-10): GameUI/apiSetupPrompt.jsx ChoiceCard has no recommended badge or highlight.
     id: "2026-11-setup-choices-alike",

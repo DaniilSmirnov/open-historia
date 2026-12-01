@@ -118,6 +118,10 @@ export const JSON_URLS = {
 // is its open-sea colour (measured at z8), painted under the tiles so a tile
 // that has not arrived yet, or failed, reads as sea instead of black.
 export const ESRI_BASEMAPS = [
+  // Not an ESRI map: the game paints it from open elevation tiles, as a
+  // strategy game's campaign map (Map/strategyMap.js). `service` is only the
+  // stand-in picture where a list shows each map's thumbnail.
+  { id: "strategy", label: "Strategy", service: "World_Terrain_Base", maxZoom: 13, painted: true },
   // Relief-first political canvas: World Ocean Base carries ocean bathymetry
   // plus shaded land relief; World.jsx applies a darker dedicated grade.
   { id: "atlas-relief", label: "Atlas Relief", service: "Ocean/World_Ocean_Base", maxZoom: 13 },

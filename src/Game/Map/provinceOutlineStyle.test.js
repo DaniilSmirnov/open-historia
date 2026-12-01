@@ -86,7 +86,7 @@ test("without region types the outline is drawn exactly as before, and reads no 
   }
   assert.deepEqual(buildProvinceOutlinePaint(true, { regionTypes: true }), typed);
   const nations = fs.readFileSync(new URL("./Nations.jsx", import.meta.url), "utf8");
-  assert.ok(nations.includes("const outlineReadsRegionTypes = { regionTypes: regionTypeStyles.size > 0 };"));
+  assert.ok(nations.includes("const outlineReadsRegionTypes = { regionTypes: regionTypeStyles.size > 0, strategy: strategyLook };"));
   assert.equal(nations.split("buildProvinceOutlinePaint(customActive && worldKnown, outlineReadsRegionTypes)").length - 1, 2);
   assert.ok(nations.includes("buildProvinceOutlinePaint(worldKnown && !customActive, outlineReadsRegionTypes)"));
 });

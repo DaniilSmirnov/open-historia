@@ -60,7 +60,14 @@ import { useActiveGameCountry } from "../../runtime/library.js";
 import { buildDiplomaticStanceMap, getDiplomaticOwnerColor } from "../../runtime/diplomaticStance.js";
 import { getWorldStateSnapshot, useWorldState } from "./useWorldState.js";
 import { cityPopulationOverridesByTileName, effectiveCityPopulation } from "../../runtime/cityPopulation.js";
-import { buildProvinceOutlinePaint, PROVINCE_OUTLINE_MIN_ZOOM } from "./provinceOutlineStyle.js";
+import { buildProvinceOutlinePaint, provinceOutlineMinZoom } from "./provinceOutlineStyle.js";
+import {
+  STRATEGY_BOUNDARY_COLOR,
+  STRATEGY_BOUNDARY_SHADOW_COLOR,
+  STRATEGY_BOUNDARY_WIDTH_SCALE,
+  getStrategyLook,
+  subscribeStrategyLook,
+} from "./strategyMap.js";
 import { TYPE_FILL_STATE, withTypeFillOpacity } from "./regionTypePaint.js";
 import { regionTypeFeatureState, regionTypeRenderStyles, regionTypeZoomKey } from "../../runtime/regionTypes.js";
 import { enforceMapLayerOrder } from "./mapLayerOrder.js";
@@ -78,6 +85,7 @@ import {
   POLITY_BOUNDARY_SHADOW_WIDTH_STOPS,
   POLITY_BOUNDARY_WIDTH_STOPS,
   V_NEXT_MARKER_SHAPE_LAYER_IDS,
+  politicalFillOpacityStops,
 } from "./vnext/presentationPolicy.js";
 import { resolvePolityLabelNames } from "./vnext/polityNaming.js";
 import PolityTextLayer, {
@@ -365,9 +373,10 @@ const SCENARIO_REGION_ID_EXPRESSION = ["to-string", ["coalesce", ["get", "id"], 
 // belongs in each stop output, never around the zoom ramp with a top-level case.
 // So does a scenario region type's factor on it (withTypeFillOpacity), which is
 // 1 for every region whose type draws as Land does.
-const buildPoliticalFillOpacity = (hiddenExpression = null) => [
+// The Strategy map hands in its own, stronger stops (strategyMap.js).
+const buildPoliticalFillOpacity = (hiddenExpression = null, stops = POLITICAL_FILL_OPACITY_STOPS) => [
   "interpolate", ["linear"], ["zoom"],
-  ...POLITICAL_FILL_OPACITY_STOPS.flatMap(([zoom, opacity]) => [
+  ...stops.flatMap(([zoom, opacity]) => [
     zoom,
     hiddenExpression ? ["case", hiddenExpression, 0, withTypeFillOpacity(opacity)] : withTypeFillOpacity(opacity),
   ]),
@@ -2808,7 +2817,7 @@ const WorldMap = ({ isGlobe = false }) => {
           // so worker/source scheduling can never expose the target state early.
           sourceReady.setData?.(sliceData);
           enforceMapLayerOrder(mapInstance);
-          mapInstance.setPaintProperty("ownership-transition-sweep-fill", "fill-opacity", POLITICAL_FILL_OPACITY);
+          mapInstance.setPaintProperty("ownership-transition-sweep-fill", "fill-opacity", buildPoliticalFillOpacity(null, politicalFillOpacityStops()));
           mapInstance.setPaintProperty(
             "ownership-transition-sweep-fill",
             "fill-color",
@@ -3134,33 +3143,38 @@ const WorldMap = ({ isGlobe = false }) => {
   // A scenario's own lighter fill ramp, only while its relief tiles are shown.
   const shownRelief = useSyncExternalStore(subscribeShownRelief, getShownRelief, getShownRelief);
   const reliefFillStops = shownRelief?.fillOpacity || null;
+  // The Strategy map on screen: a strategy game's strong colours, heavier
+  // borders and an early province grid (strategyMap.js).
+  const strategyLook = useSyncExternalStore(subscribeStrategyLook, getStrategyLook, getStrategyLook);
+  const fillStops = politicalFillOpacityStops(strategyLook);
   const politicalFillOpacity = useMemo(
-    () => (reliefFillStops ? buildScenarioReliefFillOpacity(reliefFillStops) : POLITICAL_FILL_OPACITY),
-    [reliefFillStops],
+    () => (reliefFillStops ? buildScenarioReliefFillOpacity(reliefFillStops) : strategyLook ? buildPoliticalFillOpacity(null, fillStops) : POLITICAL_FILL_OPACITY),
+    [reliefFillStops, strategyLook, fillStops],
   );
   const stockRegionsFillPaint = useMemo(
     () => customActive
       ? {
           "fill-color": DETAIL_FILL_COLOR,
-          "fill-opacity": reliefFillStops ? buildScenarioReliefFillOpacity(reliefFillStops, FILL_HIDDEN) : buildPoliticalFillOpacity(FILL_HIDDEN),
+          "fill-opacity": reliefFillStops ? buildScenarioReliefFillOpacity(reliefFillStops, FILL_HIDDEN) : buildPoliticalFillOpacity(FILL_HIDDEN, fillStops),
           "fill-antialias": false,
           "fill-outline-color": DETAIL_FILL_COLOR,
         }
       : { "fill-opacity": 0 },
-    [customActive, reliefFillStops],
+    [customActive, reliefFillStops, fillStops],
   );
   const transitionAwareFillOpacity = useMemo(() => (customFlag
     ? (reliefFillStops
       ? buildScenarioReliefFillOpacity(reliefFillStops, FILL_HIDDEN)
-      : buildPoliticalFillOpacity(FILL_HIDDEN))
-    : 0), [customFlag, reliefFillStops]);
+      : buildPoliticalFillOpacity(FILL_HIDDEN, fillStops))
+    : 0), [customFlag, reliefFillStops, fillStops]);
   const customFarFillOpacity = transitionAwareFillOpacity;
   const customAuthoredFillOpacity = transitionAwareFillOpacity;
 
   // Scenario geometry owns its grid; never stack stock outlines on top of it.
   // Both paths use the same close-zoom hairline policy, and stay hidden until
   // the world is known. Political frontiers remain visible independently.
-  const outlineReadsRegionTypes = { regionTypes: regionTypeStyles.size > 0 };
+  const outlineReadsRegionTypes = { regionTypes: regionTypeStyles.size > 0, strategy: strategyLook };
+  const provinceOutlineMinzoom = provinceOutlineMinZoom(strategyLook);
   const regionsOutlinePaint = buildProvinceOutlinePaint(worldKnown && !customActive, outlineReadsRegionTypes);
 
   // Scenario-authored label styling (world.labelFont/labelTextColor/
@@ -3329,14 +3343,14 @@ const WorldMap = ({ isGlobe = false }) => {
             ]}
             paint={{
               "fill-pattern": ["match", ["get", "GID_1"], ...disputedTileStops, disputedTileStops[1]],
-              "fill-opacity": customActive && worldKnown ? (reliefFillStops ? politicalFillOpacity : DISPUTED_TILE_FILL_OPACITY) : 0,
+              "fill-opacity": customActive && worldKnown ? (reliefFillStops || strategyLook ? politicalFillOpacity : DISPUTED_TILE_FILL_OPACITY) : 0,
             }}
           />
         )}
         <Layer
           id="regions-outline"
           type="line"
-          minzoom={PROVINCE_OUTLINE_MIN_ZOOM}
+          minzoom={provinceOutlineMinzoom}
           source-layer="regions"
           beforeId={hasMapLayer("polity-boundaries-shadow") ? "polity-boundaries-shadow" : undefined}
           filter={stockRegionsVisibilityFilter}
@@ -3395,7 +3409,7 @@ const WorldMap = ({ isGlobe = false }) => {
         <Layer
           id="custom-regions-local-outline"
           type="line"
-          minzoom={PROVINCE_OUTLINE_MIN_ZOOM}
+          minzoom={provinceOutlineMinzoom}
           beforeId={hasMapLayer("polity-boundaries-shadow") ? "polity-boundaries-shadow" : undefined}
           filter={unrepairedRegionFilter}
           layout={{ "line-cap": "round", "line-join": "round" }}
@@ -3444,7 +3458,7 @@ const WorldMap = ({ isGlobe = false }) => {
         <Layer
           id="custom-regions-repair-local-outline"
           type="line"
-          minzoom={PROVINCE_OUTLINE_MIN_ZOOM}
+          minzoom={provinceOutlineMinzoom}
           beforeId={hasMapLayer("polity-boundaries-shadow") ? "polity-boundaries-shadow" : undefined}
           layout={{ "line-cap": "round", "line-join": "round" }}
           paint={buildProvinceOutlinePaint(customActive && worldKnown, outlineReadsRegionTypes)}
@@ -3497,8 +3511,8 @@ const WorldMap = ({ isGlobe = false }) => {
           filter={visibleBoundaryFilter}
           layout={{ "line-cap": "round", "line-join": "round" }}
           paint={{
-            "line-color": "rgba(1, 4, 8, 0.72)",
-            "line-width": ["interpolate", ["linear"], ["zoom"], ...POLITY_BOUNDARY_SHADOW_WIDTH_STOPS.flat()],
+            "line-color": strategyLook ? STRATEGY_BOUNDARY_SHADOW_COLOR : "rgba(1, 4, 8, 0.72)",
+            "line-width": ["interpolate", ["linear"], ["zoom"], ...POLITY_BOUNDARY_SHADOW_WIDTH_STOPS.flatMap(([zoom, width]) => [zoom, strategyLook ? width * STRATEGY_BOUNDARY_WIDTH_SCALE : width])],
             "line-blur": ["interpolate", ["linear"], ["zoom"], ...POLITY_BOUNDARY_SHADOW_BLUR_STOPS.flat()],
             "line-opacity": customActive && worldKnown ? 0.52 : 0,
           }}
@@ -3509,8 +3523,8 @@ const WorldMap = ({ isGlobe = false }) => {
           filter={visibleBoundaryFilter}
           layout={{ "line-cap": "round", "line-join": "round" }}
           paint={{
-            "line-color": "rgba(5, 8, 13, 0.96)",
-            "line-width": ["interpolate", ["linear"], ["zoom"], ...POLITY_BOUNDARY_WIDTH_STOPS.flat()],
+            "line-color": strategyLook ? STRATEGY_BOUNDARY_COLOR : "rgba(5, 8, 13, 0.96)",
+            "line-width": ["interpolate", ["linear"], ["zoom"], ...POLITY_BOUNDARY_WIDTH_STOPS.flatMap(([zoom, width]) => [zoom, strategyLook ? width * STRATEGY_BOUNDARY_WIDTH_SCALE : width])],
             "line-opacity": customActive && worldKnown ? 0.94 : 0,
           }}
         />

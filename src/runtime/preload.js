@@ -140,10 +140,13 @@ const STARTUP_TASKS = [
       // No network at all: the map draws its bundled relief (World.jsx), and
       // every one of these requests would only fail.
       if (!isBrowserOnline()) return undefined;
+      // The Strategy map is painted from the elevation tiles warmed below and
+      // asks for no ESRI picture at all.
+      const esriBasemap = selectedBasemapId() === "strategy" ? null : esriTileTemplate(selectedBasemapId());
       return warmRemoteResources(
         [
-          ...buildGlobalTextureUrls(esriTileTemplate(selectedBasemapId()), 2),
-          ...buildInitialViewportTextureUrls(esriTileTemplate(selectedBasemapId())),
+          ...(esriBasemap ? buildGlobalTextureUrls(esriBasemap, 2) : []),
+          ...(esriBasemap ? buildInitialViewportTextureUrls(esriBasemap) : []),
           ...buildGlobalTextureUrls(TERRAIN_TILE_TEMPLATE, 2),
           ...buildInitialViewportTextureUrls(TERRAIN_TILE_TEMPLATE),
         ],

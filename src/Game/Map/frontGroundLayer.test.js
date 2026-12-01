@@ -64,10 +64,11 @@ test("the border is the map's own: its widths for the zoom, its dark line and ca
   assert.ok(Math.abs(mid.casing - (3.6 + 4.7) / 2) < 1e-9);
   // The very lines Nations draws, from the same lists.
   const nations = read("./Nations.jsx");
-  assert.ok(nations.includes(`"line-width": ["interpolate", ["linear"], ["zoom"], ...POLITY_BOUNDARY_WIDTH_STOPS.flat()],`));
-  assert.ok(nations.includes(`"line-width": ["interpolate", ["linear"], ["zoom"], ...POLITY_BOUNDARY_SHADOW_WIDTH_STOPS.flat()],`));
-  assert.ok(nations.includes(`"line-color": "rgba(5, 8, 13, 0.96)",`) && nations.includes(`"line-opacity": customActive && worldKnown ? 0.94 : 0,`));
-  assert.ok(nations.includes(`"line-color": "rgba(1, 4, 8, 0.72)",`) && nations.includes(`"line-opacity": customActive && worldKnown ? 0.52 : 0,`));
+  // (The Strategy map draws them heavier and warmer: strategyMap.js.)
+  assert.ok(nations.includes(`"line-width": ["interpolate", ["linear"], ["zoom"], ...POLITY_BOUNDARY_WIDTH_STOPS.flatMap(([zoom, width]) => [zoom, strategyLook ? width * STRATEGY_BOUNDARY_WIDTH_SCALE : width])],`));
+  assert.ok(nations.includes(`"line-width": ["interpolate", ["linear"], ["zoom"], ...POLITY_BOUNDARY_SHADOW_WIDTH_STOPS.flatMap(([zoom, width]) => [zoom, strategyLook ? width * STRATEGY_BOUNDARY_WIDTH_SCALE : width])],`));
+  assert.ok(nations.includes(`"line-color": strategyLook ? STRATEGY_BOUNDARY_COLOR : "rgba(5, 8, 13, 0.96)",`) && nations.includes(`"line-opacity": customActive && worldKnown ? 0.94 : 0,`));
+  assert.ok(nations.includes(`"line-color": strategyLook ? STRATEGY_BOUNDARY_SHADOW_COLOR : "rgba(1, 4, 8, 0.72)",`) && nations.includes(`"line-opacity": customActive && worldKnown ? 0.52 : 0,`));
   assert.deepEqual(BORDER_CORE.rgb.map((part) => Math.round(part * 255)), [5, 8, 13]);
   assert.ok(Math.abs(BORDER_CORE.alpha - 0.94 * 0.96) < 1e-9);
   assert.deepEqual(BORDER_CASING.rgb.map((part) => Math.round(part * 255)), [1, 4, 8]);
