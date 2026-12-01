@@ -11,6 +11,7 @@
 // This file is the plain data and the rules, with no React, no storage and no
 // AI in it, so node can test it: what a place is, what a post may carry, which
 // kept batch still answers for today, and what is thrown away.
+import { countrySearchNames } from "./countrySearch.js";
 import { compareGameDates, compareGameDatesNewestFirst, isGameDate } from "./gameDates.js";
 
 const clean = (value) => String(value ?? "").trim();
@@ -248,18 +249,23 @@ export const PLACE_FEED_SEARCH_LIMIT = 12;
 export const placeFeedSearch = ({ query = "", countries = [], regions = [], limit = PLACE_FEED_SEARCH_LIMIT } = {}) => {
   const wanted = searchFold(query);
   if (!wanted) return [];
-  const rank = (name) => {
-    const folded = searchFold(name);
+  const rankFolded = (folded) => {
     if (folded === wanted) return 0;
     if (folded.startsWith(wanted)) return 1;
     if (folded.split(/[\s\-'’.,()]+/).some((word) => word.startsWith(wanted))) return 2;
     return folded.includes(wanted) ? 3 : -1;
   };
+  const rank = (name) => rankFolded(searchFold(name));
+  // A country is also found by its name in any language the game speaks.
+  const rankCountry = (name) => {
+    const scores = countrySearchNames(name).map(rankFolded).filter((score) => score >= 0);
+    return scores.length ? Math.min(...scores) : -1;
+  };
   const found = [];
   const seen = new Set();
   for (const name of Array.isArray(countries) ? countries : []) {
     const polity = clean(name);
-    const score = rank(polity);
+    const score = rankCountry(polity);
     if (score < 0 || seen.has(`country:${polity.toLowerCase()}`)) continue;
     seen.add(`country:${polity.toLowerCase()}`);
     found.push({ score, order: 0, place: placeFeedPlace({ polity, polityKey: polity }) });

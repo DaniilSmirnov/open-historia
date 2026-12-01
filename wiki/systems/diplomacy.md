@@ -97,6 +97,16 @@ Open one and it has tabs of its own: **Overview**, **Council**, **Agenda**, **De
   governments, withdraw, or propose a member's expulsion or the institution's dissolution: each a
   formal procedure under the charter.
 
+**Real organizations** lists the real-world organizations that existed on your game's date and are
+not in the world yet, from the German Confederation of 1815 to the United Nations, NATO, the Warsaw
+Pact or OPEC. **Bring into the game** adds one, with its members on that date found among the world's
+countries.
+
+Every institution's page has **✉ Write to the organization**, open to any government, member or not:
+it opens a conversation with the organization's secretary-general or secretariat among your advisor's
+conversations. It answers from the organization's own record; what it says commits no one, since the
+members decide in the Council.
+
 Your [advisor](/wiki/advisor/) knows your institutions and can draft your business in them.
 
 ## They contact you
