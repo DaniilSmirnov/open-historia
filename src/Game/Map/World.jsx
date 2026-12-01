@@ -11,6 +11,7 @@ import TiledBasemapOffer from "./TiledBasemapOffer.jsx";
 import { dismissTiledUpdate, isTiledUpdateDismissed } from "../../runtime/tiledBasemaps.js";
 import MapScene from "./MapScene.jsx";
 import { loadNatGeoDarkStyle } from "./natGeoDarkStyle.js";
+import { STRATEGY_BASEMAP_ID, buildStrategyBasemapStyle, publishStrategyLook } from "./strategyMap.js";
 
 import { isMapPerfVerbose, recordMapFreeze, recordMapTrace } from "../../runtime/mapPerfTrace.js";
 import { attachMapInstrumentation } from "./mapInstrumentation.js";
@@ -391,6 +392,11 @@ const buildWorldStyle = (basemapId, customBg, backgroundDeclared, isGlobe, terra
       ],
       sky: { "atmosphere-blend": 0 },
     };
+  }
+  // The Strategy map is painted by the game from open elevation tiles
+  // (strategyMap.js), with no ESRI source at all.
+  if (basemapId === STRATEGY_BASEMAP_ID) {
+    return buildStrategyBasemapStyle({ demTileTemplate: TERRAIN_TILE_TEMPLATE, terrainEnabled });
   }
   // The scenario's basemap is the basemap, at every zoom. Atlas Relief, the
   // physically-dark Ocean variant and Midnight Terrain are composed looks of
@@ -793,6 +799,17 @@ function World({ mapRef, projection: requestedProjection, terrainEnabled, onInit
     noteBasemapTransitionProgress,
     terrainEnabled,
   ]);
+
+  // The political layers draw as a strategy game's while the Strategy map is
+  // the one on screen (strategyMap.js).
+  const strategyLook = effectiveBasemap === STRATEGY_BASEMAP_ID
+    && !effectiveCustomBg
+    && !effectiveBgDeclared
+    && online;
+  useEffect(() => {
+    publishStrategyLook(strategyLook);
+    return () => publishStrategyLook(false);
+  }, [strategyLook]);
 
   const worldStyle = useMemo(() => {
     if (natGeoDarkActive) {

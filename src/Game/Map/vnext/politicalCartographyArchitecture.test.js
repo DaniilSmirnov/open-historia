@@ -369,18 +369,18 @@ test("switching custom-map geometry invalidates old derived cartography before t
 test("political fill opacity expressions keep zoom at MapLibre top level", () => {
   assert.match(
     nations,
-    /const buildPoliticalFillOpacity = \(hiddenExpression = null\) => \[\s*"interpolate", \["linear"\], \["zoom"\]/,
+    /const buildPoliticalFillOpacity = \(hiddenExpression = null, stops = POLITICAL_FILL_OPACITY_STOPS\) => \[\s*"interpolate", \["linear"\], \["zoom"\]/,
   );
   assert.match(nations, /const POLITICAL_FILL_OPACITY = buildPoliticalFillOpacity\(\)/);
   assert.match(nations, /const FILL_HIDDEN = \["boolean", \["feature-state", "ownershipTransitionHidden"\], false\];/);
   assert.match(
     nations,
-    /const transitionAwareFillOpacity = useMemo\([\s\S]*?buildPoliticalFillOpacity\(FILL_HIDDEN\)/,
+    /const transitionAwareFillOpacity = useMemo\([\s\S]*?buildPoliticalFillOpacity\(FILL_HIDDEN, fillStops\)/,
   );
   // The stock tiles' fill too: a battlefield's ground hides its regions there as well.
   assert.match(
     nations,
-    /const stockRegionsFillPaint = useMemo\([\s\S]*?"fill-opacity": reliefFillStops \? buildScenarioReliefFillOpacity\(reliefFillStops, FILL_HIDDEN\) : buildPoliticalFillOpacity\(FILL_HIDDEN\),/,
+    /const stockRegionsFillPaint = useMemo\([\s\S]*?"fill-opacity": reliefFillStops \? buildScenarioReliefFillOpacity\(reliefFillStops, FILL_HIDDEN\) : buildPoliticalFillOpacity\(FILL_HIDDEN, fillStops\),/,
   );
   assert.doesNotMatch(
     nations,

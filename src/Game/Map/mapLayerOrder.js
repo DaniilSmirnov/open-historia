@@ -30,6 +30,10 @@ export const MAP_LAYER_ORDER = [
   "custom-regions-local-outline",
   "custom-regions-repair-local-outline",
   "custom-regions-disputed-vnext",
+  // The Strategy map's relief shaded over the political colours, and its
+  // paper grain over everything below (StrategyMapLayers.jsx).
+  "strategy-relief-overlay",
+  "strategy-paper",
   // Over every political fill: where a battlefield's ground is painted, the
   // bare map is put back, so the territory's colour behind the paint is seen
   // through (frontBasemapLayer.js). That pair is the fallback for the

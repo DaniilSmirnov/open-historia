@@ -36,7 +36,7 @@ test("the scenario's maps, the starting map first", () => {
   // A real-world scenario that never chose: its built-in map, then every other.
   const earth = scenarioMapsOfWorld({ basemap: "topo" });
   assert.equal(earth[0].name, "Topographic");
-  assert.equal(earth.length, 15);
+  assert.equal(earth.length, 16);
   // A made-up world saved before names: still a name.
   assert.deepEqual(lines(scenarioMapsOfWorld({ background: { kind: "image" } })), ['★ \'\' image "Scenario map"']);
   // A detailed map over the starting map's drawing, when that is a picture: not offered.

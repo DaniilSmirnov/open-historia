@@ -15,6 +15,7 @@ import StrikeLayers from "./StrikeLayers.jsx";
 import FrostLayer from "./FrostLayer.jsx";
 import SeaBattleLayers from "./SeaBattleLayers.jsx";
 import SeasonLayers from "./SeasonLayers.jsx";
+import StrategyMapLayers from "./StrategyMapLayers.jsx";
 import IceLayers from "./IceLayers.jsx";
 import WarGeographyLayers from "./WarGeographyLayers.jsx";
 import FrontWeatherLayers from "./FrontWeatherLayers.jsx";
@@ -174,6 +175,7 @@ const MapScene = ({ isGlobe = false }) => {
       <FrontWeatherLayers />
       <AirLayers />
       <Units />
+      <StrategyMapLayers />
       <FrostLayer />
       <GlobeEffects active={isGlobe} />
       <RegionPopup />

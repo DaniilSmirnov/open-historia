@@ -25,12 +25,12 @@ test("PTR scenario recovery does not key the renderer to the mutable runtime ass
 });
 
 test("scenario recovery keeps the accepted political-fill and flood baseline intact", () => {
-  assert.match(nations, /const buildPoliticalFillOpacity = \(hiddenExpression = null\) => \[/);
+  assert.match(nations, /const buildPoliticalFillOpacity = \(hiddenExpression = null, stops = POLITICAL_FILL_OPACITY_STOPS\) => \[/);
   assert.match(nations, /createOwnershipFloodCustomLayer/);
   assert.match(nations, /const OWNERSHIP_FLOOD_PREP_BUDGET_MS = 350/);
   assert.match(
     nations,
-    /const transitionAwareFillOpacity = useMemo\(\(\) => \(customFlag[\s\S]*?buildPoliticalFillOpacity\(FILL_HIDDEN\)/,
+    /const transitionAwareFillOpacity = useMemo\(\(\) => \(customFlag[\s\S]*?buildPoliticalFillOpacity\(FILL_HIDDEN, fillStops\)/,
   );
   // (The hidden flag, shared by the sweep and the battlefields' ground: frontGround.js.)
   assert.match(nations, /const FILL_HIDDEN = \["boolean", \["feature-state", "ownershipTransitionHidden"\], false\];/);

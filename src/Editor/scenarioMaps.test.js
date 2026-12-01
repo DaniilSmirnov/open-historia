@@ -22,7 +22,7 @@ const drawn = (x) => ({
 const WESTEROS = drawn(1);
 const ESSOS = drawn(2);
 const RELIEF = { id: "got-world", version: 2, name: "Westeros relief" };
-const ALL_BUILTIN = 15;
+const ALL_BUILTIN = 16;
 
 const view = (metadata, options = { scenarioName: "Westeros" }) => scenarioMaps(metadata, options)
   .map((map) => `${map.starting ? "★ " : ""}${map.key} ${map.kind} "${map.name}"${map.over ? ` over ${map.over}` : ""}`);

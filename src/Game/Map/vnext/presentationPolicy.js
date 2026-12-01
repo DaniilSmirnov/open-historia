@@ -1,5 +1,7 @@
 /*! Open Historia — Map vNext presentation policy © 2026 Nicholas Krol, AGPL-3.0-or-later (see LICENSE). */
 
+import { STRATEGY_FILL_OPACITY_STOPS, getStrategyLook } from "../strategyMap.js";
+
 // Map vNext keeps canonical world objects independent from their cartographic
 // representation. These categories are intentionally few: shape communicates
 // what an object is, while ownership/status remain separate visual channels.
@@ -76,8 +78,13 @@ export const zoomStopValue = (stops, zoom) => {
 
 // The fill strength at a zoom, as MapLibre's linear interpolate reads the stops
 // (clamped to the end stops outside them), for a layer that draws it by hand.
+// The stops in force: the Strategy map's stronger ones while it is on screen
+// (strategyMap.js), so the fills, the conquest flood and a battlefield's
+// ground always draw at one strength.
+export const politicalFillOpacityStops = (strategy = getStrategyLook()) => (strategy ? STRATEGY_FILL_OPACITY_STOPS : POLITICAL_FILL_OPACITY_STOPS);
+
 export const politicalFillOpacityAtZoom = (zoom) => {
-  const stops = POLITICAL_FILL_OPACITY_STOPS;
+  const stops = politicalFillOpacityStops();
   const z = Number(zoom) || 0;
   if (z <= stops[0][0]) return stops[0][1];
   for (let index = 1; index < stops.length; index += 1) {
