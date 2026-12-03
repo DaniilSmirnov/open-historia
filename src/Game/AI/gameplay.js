@@ -9069,7 +9069,9 @@ export const canInterveneInLastTurn = async () => {
 // The discarded events never happened; the game's date is the last kept
 // event's; the next turn's receipt says so. Returns null when there is nothing
 // to stop (no journal, or nothing after the kept events).
-export const interveneAfterEvent = async (keptCount) => {
+// `atDate`: real time cuts the month where its clock stands, which may be past
+// the last event it has reached; the round then stops on that date.
+export const interveneAfterEvent = async (keptCount, { atDate = "" } = {}) => {
   beginSimulation();
   try {
     // The restore point rollBackToSnapshot(0) will restore, which checks it.
@@ -9080,7 +9082,14 @@ export const interveneAfterEvent = async (keptCount) => {
     const journal = cloneValue(snap?.turn);
     if (!normalizeArray(journal?.events).length) return null;
     const originDate = normalizeString(snap.state?.game?.gameDate);
-    const minimumDate = (originDate && addIsoDays(originDate, 1)) || originDate;
+    const dayAfterOrigin = (originDate && addIsoDays(originDate, 1)) || originDate;
+    const stopDate = normalizeString(journal?.stopDate);
+    const cutDate = normalizeString(atDate);
+    const minimumDate = cutDate && parseGameDate(cutDate)
+      && (!dayAfterOrigin || compareGameDates(cutDate, dayAfterOrigin) > 0)
+      && (!stopDate || compareGameDates(cutDate, stopDate) < 0)
+      ? normalizeGameDate(cutDate)
+      : dayAfterOrigin;
     const { result: truncated, kept, dropped, closingDate } = truncateTurn(journal, keptCount, { originDate, minimumDate });
     if (!dropped.length) return null;
 
@@ -18314,6 +18323,18 @@ const finishTimelineJump = async ({ context, signal, state }) => {
   // A Cancel pressed during a pass that falls back on its own failure ends the
   // skip here, not in a committed turn.
   throwIfAborted(signal, "Timeline jump cancelled.");
+  // Real time writes the next month while the one before it plays
+  // (runtime/realTimeClock.js): the month is kept here, unwritten, and written
+  // when the clock reaches it (applyPrefetchedTurn), or thrown away when the
+  // player cuts the month before it (discardPrefetchedTurn).
+  if (context.prefetch) {
+    applyArgs.phases = null;
+    prefetchedTurn = { campaignId: context.campaignId, applyArgs };
+    logDebugEvent("turn", `Real time: the month to ${targetDate} is written and waits for the clock.`, {
+      events: normalizeArray(result.events).length,
+    });
+    return { prefetched: true, toDate: targetDate };
+  }
   state.phases?.enter("applying");
   try {
     const applied = await applySimulationResult(applyArgs);
@@ -18350,7 +18371,9 @@ const finishTimelineJump = async ({ context, signal, state }) => {
   }
 };
 
-export const simulateTimelineJump = async ({ days, mode = "jump", onEvents, onProgress, signal, retryDirective = "" } = {}) => {
+// `prefetch`: real time's next month, written while the month before it plays
+// and kept unwritten until the clock reaches it (prefetchTimelineJump).
+export const simulateTimelineJump = async ({ days, mode = "jump", onEvents, onProgress, signal, retryDirective = "", prefetch = false } = {}) => {
   // Starting a fresh turn abandons any jump still held on a failed segment. Its
   // state was captured against a world snapshot this one is about to re-read, so
   // applying it later would write a turn built on stale ground.
@@ -18430,7 +18453,8 @@ export const simulateTimelineJump = async ({ days, mode = "jump", onEvents, onPr
   });
   phases.enter("reading");
   // (For the map, which plays it at each event while the story is written: foreseenFronts.js.)
-  foreseeFronts(foughtBefore);
+  // Not for a month written ahead: the map is still playing the month before it.
+  if (!prefetch) foreseeFronts(foughtBefore);
   const frontsForecast = foughtBefore ? { ...foughtBefore } : null;
   // Guarantee at least one event per queued action, so each planned action has a
   // slot to resolve into (bounded so a huge queue can't demand absurd counts).
@@ -18482,6 +18506,7 @@ export const simulateTimelineJump = async ({ days, mode = "jump", onEvents, onPr
     stopOnPlayerFailures: getMapSetting(MAP_SETTING_KEYS.stopOnPlayerFailures),
     // A whole skip run again from that notice: what failed the first time.
     retryDirective: normalizeString(retryDirective),
+    prefetch: Boolean(prefetch),
   };
   const jumpState = {
     generatedSoFar: [],
@@ -18612,6 +18637,62 @@ export const retryPendingChecksJump = async ({ onProgress, signal, withoutFailed
 
 export const simulateAutoJump = async ({ days = 365, signal, onEvents, onProgress, retryDirective = "" } = {}) =>
   simulateTimelineJump({ days, mode: "auto", signal, onEvents, onProgress, retryDirective });
+
+// ---- Real time: the next month, written ahead ---------------------------------
+//
+// Real time (runtime/realTimeClock.js, GameUI/time.jsx) plays a written month
+// day by day. While it does, the month after it is written here, from the world
+// as the month before it left it (already written: the clock only stages it),
+// and kept in memory, unwritten, until the clock gets there. Nothing of it
+// touches the save until then: no restore point, no round. A cut (Intervene) or
+// any other change of the round makes it stale, and it is thrown away.
+let prefetchedTurn = null;
+
+export const prefetchTimelineJump = async ({ days, signal, onProgress } = {}) => {
+  discardPrefetchedTurn();
+  return simulateTimelineJump({ days, mode: "jump", signal, onProgress, prefetch: true });
+};
+
+// Whether a month written ahead waits for the clock, for this campaign.
+export const hasPrefetchedTurn = () => Boolean(prefetchedTurn)
+  && !campaignChanged(prefetchedTurn.campaignId, activeCampaignId());
+
+export const discardPrefetchedTurn = () => {
+  const had = Boolean(prefetchedTurn);
+  prefetchedTurn = null;
+  return had;
+};
+
+// Write the month written ahead, when the clock reaches it: the same apply a
+// skip runs, on the arguments it was written with, then the steps after any
+// skip (afterJumpWritten). Null when there is none, or when the round has moved
+// since it was read (it is then thrown away and the month is written afresh).
+export const applyPrefetchedTurn = async ({ signal } = {}) => {
+  const kept = prefetchedTurn;
+  if (!kept || campaignChanged(kept.campaignId, activeCampaignId())) {
+    prefetchedTurn = null;
+    return null;
+  }
+  const { applyArgs } = kept;
+  if (await heldTurnIsStale(applyArgs.baseGame)) {
+    if (prefetchedTurn === kept) prefetchedTurn = null;
+    logDebugEvent("turn", "Real time: the month written ahead was thrown away; the round moved after it was read.");
+    return null;
+  }
+  if (prefetchedTurn !== kept) return null;
+  prefetchedTurn = null;
+  beginSimulation();
+  try {
+    if (applyArgs.projects) applyArgs.projects = { ...applyArgs.projects, signal };
+    const applied = await applySimulationResult(applyArgs);
+    return await afterJumpWritten(applied, { applyArgs, signal });
+  } catch (error) {
+    if (error?.heldKind === HELD_TURN.board) holdTurn(HELD_TURN.board, { applyArgs, message: error.message });
+    throw error;
+  } finally {
+    endSimulation();
+  }
+};
 
 // The turn is generated and waiting, not lost: with "Stop when my events fail"
 // on, the player's own events were refused or their orders got no outcome

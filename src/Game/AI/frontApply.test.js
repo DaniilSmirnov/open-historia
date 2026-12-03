@@ -349,7 +349,7 @@ test("every other place that applies events is one the engine has no part in", (
   assert.equal(gmApply.slice(0, gmApply.indexOf("});")).includes("motion"), false, "its events are applied where they stand, with no days between them");
   assert.match(functionBody("applyIdlePulseUnitOps"), /\/\/ fromDate === toDate, so no unit travels/);
   // A long skip's segments are joined before anything is applied: one apply, one run.
-  assert.equal(gameplay.split("await applySimulationResult(").length - 1 + gameplay.split("=> applySimulationResult(").length - 1, 5, "the skip, a kept skip, a held board, Intervene and a Scene");
+  assert.equal(gameplay.split("await applySimulationResult(").length - 1 + gameplay.split("=> applySimulationResult(").length - 1, 6, "the skip, a kept skip, a month real time wrote ahead, a held board, Intervene and a Scene");
 });
 
 test("a time skip's prompt gains the block only with fronts on, after the rules it sets aside", () => {

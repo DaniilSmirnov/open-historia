@@ -34,7 +34,7 @@ test("the period's battlefields are kept for the map as the skip fights them, an
 
 test("the skip keeps them as it fights the period, and the reveal of a turn being written plays them at each event", () => {
   const gameplay = read("gameplay.js");
-  assert.ok(gameplay.includes("  foreseeFronts(foughtBefore);\n"), "as the period is fought before its story");
+  assert.ok(gameplay.includes("  if (!prefetch) foreseeFronts(foughtBefore);\n"), "as the period is fought before its story (not for a month real time writes ahead, while the map plays the month before it)");
   assert.ok(gameplay.includes("      Object.assign(forecast, again, { given });\n      foreseeFronts(forecast);"), "and fought again with a player's order");
   const time = read("../GameUI/time.jsx");
   assert.ok(time.includes("setFrontsOverride(usable ? battlefieldsAsSeen(\n                        foreseen.battlefields,"), "the live reveal plays them");

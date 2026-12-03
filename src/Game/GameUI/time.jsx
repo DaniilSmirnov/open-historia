@@ -14,7 +14,7 @@ import {
     loadRollbackSnapshotIndex,
 } from "../../runtime/assets.js";
 import { undoableTurns } from "../../runtime/turnCommit.js";
-import { applyParkedTurn, canInterveneInLastTurn, declineInteractiveOffer, discardKeptTurn, heldSkipToRerun, interveneAfterEvent, loadParkedTurn, maybeGeneratePregameHistory, maybeOpenScenarioFronts, retryHeldPlayerEvents, retryPendingJumpSegment, retryPendingProjectsJump, retryPendingChecksJump, rollBackToSnapshot, simulateAutoJump, simulateTimelineJump } from "../AI/gameplayLazy.js";
+import { applyParkedTurn, applyPrefetchedTurn, canInterveneInLastTurn, discardPrefetchedTurn, prefetchTimelineJump, declineInteractiveOffer, discardKeptTurn, heldSkipToRerun, interveneAfterEvent, loadParkedTurn, maybeGeneratePregameHistory, maybeOpenScenarioFronts, retryHeldPlayerEvents, retryPendingJumpSegment, retryPendingProjectsJump, retryPendingChecksJump, rollBackToSnapshot, simulateAutoJump, simulateTimelineJump } from "../AI/gameplayLazy.js";
 import { HELD_TURN, PARKED_TURN_STALE_NOTE, discardHeldTurn, discardParkedTurn, getHeldTurn, getParkedTurn, isResponseBodyNote } from "../AI/simulationStatus.js";
 import { checksHeldError } from "../AI/turnChecks.js";
 import { describePlayerTurnFailures } from "../AI/playerTurnFailures.js";
@@ -68,6 +68,8 @@ import { useRuntimeState } from "../../runtime/useRuntimeState.js";
 import { MAP_SETTING_KEYS, getMapSettingDefaultOn, useMapSetting, useMapSettingValue, useMotionSetting } from "../../runtime/mapSettings.js";
 import { formatGameDateReadable, isGameDate, normalizeGameDate } from "../../runtime/gameDates.js";
 import { jumpDayStep, jumpTargetDate } from "../../runtime/jumpDates.js";
+import { REAL_TIME_DEFAULT_SPEED, REAL_TIME_MONTH_DAYS, advanceDay, clampSpeed, eventsReachedBy, liveDateOf, monthLength, monthPlayed } from "../../runtime/realTimeClock.js";
+import { RealTimeBar } from "./RealTimeBar.jsx";
 import {
     MAP_CHANGE_KIND_LABELS,
     SHOW_EVENT_ON_TIMELINE,
@@ -1525,6 +1527,7 @@ const TimelineSkipPanel = ({
     offeredInteractive = null,
     onAcceptModeSuggestion,
     onAutoJump,
+    onStartRealTime = null,
     onCancel,
     onClose,
     onDeclineModeSuggestion,
@@ -1708,6 +1711,38 @@ const TimelineSkipPanel = ({
         >
         <div style={{ fontSize: "0.85rem", fontWeight: 700 }}>Auto-jump</div>
         </button>
+
+        {typeof onStartRealTime === "function" && (
+            <>
+            <div style={{ background: "rgba(255,255,255,0.1)", height: "1.25rem", width: "2px" }} />
+            <button
+            type="button"
+            className="oh-tap-row"
+            onClick={() => {
+                if (blocked) {
+                    return;
+                }
+
+                onStartRealTime();
+            }}
+            title="Time runs on its own, a month at a time, with pause and speeds"
+            style={{
+                background: "var(--oh-ui-overlay-card, rgba(255,255,255,0.04))",
+                border: "1px solid rgba(245,158,11,0.55)",
+                borderRadius: "12px",
+                color: "white",
+                cursor: blocked ? "default" : "pointer",
+                opacity: blocked ? 0.72 : 1,
+                padding: "0.55rem 0.7rem",
+                textAlign: "center",
+                width: "12.5rem",
+            }}
+            >
+            <div style={{ fontSize: "0.85rem", fontWeight: 700 }}>Real time</div>
+            <div style={{ color: "rgba(255,255,255,0.6)", fontSize: "0.7rem", marginTop: "0.15rem" }}>A month at a time, as it happens</div>
+            </button>
+            </>
+        )}
 
         <div style={{ background: "rgba(255,255,255,0.1)", height: "1.25rem", width: "2px" }} />
         <div
@@ -2595,6 +2630,13 @@ const DateWidget = ({
     // the cancel writes: by the time the cancel has unwound, the request is closed.
     const cancelledRequestRef = React.useRef(null);
     const [visibleEventCount, setVisibleEventCount] = useState(1);
+    // Real time (runtime/realTimeClock.js): the newest month played day by day,
+    // the next one written meanwhile. The clock's `day` counts from the first
+    // date of the month whose record it names: a month that has just landed is
+    // not played until the clock is put on it.
+    const [realTime, setRealTime] = useState({ on: false, paused: false, speed: REAL_TIME_DEFAULT_SPEED });
+    const [realTimeClock, setRealTimeClock] = useState({ recordId: null, day: 0 });
+    const [realTimeStatus, setRealTimeStatus] = useState("");
     // How many turns can be undone (a restore point is captured at the start of
     // each turn). The index, not the snapshots: the full list carries every
     // prior world. Only the unbroken run back from the last turn counts
@@ -2847,6 +2889,8 @@ const DateWidget = ({
         const controller = new AbortController();
         jumpAbortRef.current = controller;
         cancelledRequestRef.current = null;
+        // Whether the turn was written, for real time, which goes on from it.
+        let written = false;
         try {
             // No onEvents with the setting off: nothing streams anywhere.
             const onEvents = live ? showStreamedEvents : undefined;
@@ -2922,6 +2966,7 @@ const DateWidget = ({
                 summary: lastTurn?.summary || "",
             }, { verbose: true });
 
+            written = true;
             setPanel("history");
         } catch (jumpError) {
             // Every notice that explains why lives in the Timeline panel, so go
@@ -2957,6 +3002,7 @@ const DateWidget = ({
             // something consistent about this endpoint, offer it now.
             setModeSuggestion(getStructuredModeSuggestion());
         }
+        return written;
     };
 
     // Only refs inside, so one function for the life of the widget: the Cancel
@@ -3259,15 +3305,17 @@ const DateWidget = ({
     // Stop the round after the events revealed so far. The engine rolls back to
     // the turn's snapshot and applies the kept prefix again, without a request;
     // the panel then shows the shorter turn, fully revealed.
-    const runIntervene = async () => {
-        const keep = Math.max(1, visibleEventCount);
+    // Real time cuts where its clock stands: `keep` the events it has reached,
+    // `atDate` its date, which the round then stops on.
+    const runIntervene = async ({ keep: keepCount = visibleEventCount, atDate = "" } = {}) => {
+        const keep = Math.max(1, Number(keepCount) || 1);
         if (isLoading || jumpAbortRef.current || !canInterveneTurn) return false;
         setIsLoading(true);
         setError("");
         setFallbackWarning("");
         logDebugEvent("turn", `Intervening after event ${keep} of the last turn.`, { round: gameData?.round ?? 0 });
         try {
-            const result = await interveneAfterEvent(keep);
+            const result = await interveneAfterEvent(keep, { atDate });
             if (result) {
                 logDebugEvent("turn", `Intervention complete — the round now stops on ${result.closingDate}.`, {
                     kept: result.kept,
@@ -3317,6 +3365,21 @@ const DateWidget = ({
             game: gameData,
         });
     }, [eventLookup, gameData, worldState]);
+    // Real time's clock on the newest month: how long it runs, the date it
+    // reads, and whether it has played it all (runtime/realTimeClock.js).
+    const realTimeLength = monthLength(latestTurnRecord?.fromDate, latestTurnRecord?.toDate);
+    const realTimeOnRecord = Boolean(latestTurnRecord?.id) && realTimeClock.recordId === latestTurnRecord.id;
+    const realTimeDay = realTimeOnRecord ? realTimeClock.day : 0;
+    // With no month on the record yet (a game's first), there is none to play:
+    // real time starts by writing one.
+    const realTimePlayed = latestTurnRecord?.id
+        ? realTimeOnRecord && monthPlayed(realTimeDay, realTimeLength)
+        : true;
+    const realTimeDate = realTime.on && latestTurnRecord && realTimeLength > 0
+        ? liveDateOf(latestTurnRecord.fromDate, realTimeDay)
+        : "";
+    // Mid-month: the map shows the month as far as the clock has reached.
+    const realTimeStaging = Boolean(realTimeDate) && !realTimePlayed;
     // The turn picker in the panel's header: which of the kept turns is shown,
     // 0 for the newest (turnReveal.js shownTurnIndex). An older turn is shown
     // whole and read only: no reveal, no staging, no camera, no undo.
@@ -3481,7 +3544,8 @@ const DateWidget = ({
             ],
         };
     };
-    const rawGameDate = gameData?.gameDate || gameData?.startDate || "";
+    // While real time plays a month, the date is the clock's, not the month's end.
+    const rawGameDate = realTimeDate || gameData?.gameDate || gameData?.startDate || "";
     // Any game date, BC included ("March 1st, 218 BC"); prose dates show verbatim.
     const hasValidGameDate = isGameDate(rawGameDate);
     // A phone's widget is narrow (the country sits over the date there), so
@@ -3711,7 +3775,7 @@ const DateWidget = ({
     // The index is a few hundred bytes, so an index miss is simply asked again
     // next time (it can read empty at boot); a restore point that turns out
     // not to hold the turn's world is remembered.
-    const needsStaging = revealNeedsStaging(latestTurnRecord, visibleEventCount);
+    const needsStaging = revealNeedsStaging(latestTurnRecord, visibleEventCount) || realTimeStaging;
     const stagingMissRef = React.useRef("");
     // The world as the skip found it (the live reveal's base), kept when the skip lands: the turn it wrote is revealed
     // on it at once. Waiting for the restore point to be read showed the turn's end meanwhile, its battlefields
@@ -3731,7 +3795,7 @@ const DateWidget = ({
         const record = latestTurnRecord;
         // Not mid-skip: the snapshot that would load belongs to the turn before.
         // Nor while an older turn is reread: it is not staged.
-        if (skipInFlight || openPanel !== "history" || !record || !needsStaging || turnIndex > 0) {
+        if (skipInFlight || (openPanel !== "history" && !realTimeStaging) || !record || !needsStaging || turnIndex > 0) {
             return undefined;
         }
         if (stagedBase.recordId === record.id && stagedBase.world) {
@@ -3762,7 +3826,7 @@ const DateWidget = ({
         return () => {
             cancelled = true;
         };
-    }, [latestTurnRecord?.id, needsStaging, openPanel, skipInFlight, stagedBase.recordId, turnIndex]);
+    }, [latestTurnRecord?.id, needsStaging, openPanel, realTimeStaging, skipInFlight, stagedBase.recordId, turnIndex]);
 
     useEffect(() => {
         // No snapshot needed while the skip writes: the world has not moved, so
@@ -3810,12 +3874,13 @@ const DateWidget = ({
         const base = record && stagedBase.recordId === record.id && stagedBase.world ? stagedBase.world : landedBaseFor(record);
         const stagingActive =
             !skipInFlight &&
-            openPanel === "history" &&
             !olderTurnRecord &&
             record &&
             base &&
             totalVisibleEvents > 0 &&
-            visibleEventCount < totalVisibleEvents;
+            // Real time stages the whole month, to its last day, whether or not
+            // the Events panel is open.
+            (realTimeStaging || (openPanel === "history" && visibleEventCount < totalVisibleEvents));
         if (!stagingActive) {
             setWorldStateOverride(null);
             setUnitsOverride(null);
@@ -3843,6 +3908,11 @@ const DateWidget = ({
         });
         setWorldStateOverride(stagedWorld);
         setUnitsOverride(stagedWorld.units ?? [], stagedWorld.pendingUnitOrders ?? []);
+        // Real time: the battlefields as they stand on the clock's date.
+        if (realTimeStaging) {
+            setFrontsOverride(battlefieldsAsSeen(getBattlefields(), realTimeDate, realTimeDate));
+            return;
+        }
         // The battlefields as they stood at the event being read: the map
         // plays the days since the event before it, so the troops are seen
         // going where the event says they went (frontsController.js).
@@ -3851,7 +3921,207 @@ const DateWidget = ({
             revealed[revealed.length - 1]?.date,
             revealed.length > 1 ? revealed[revealed.length - 2]?.date : record.fromDate,
         ));
-    }, [foreseen, latestTurnRecord, liveStageBase, liveTurnRecord, olderTurnRecord, openPanel, skipInFlight, stagedBase, totalVisibleEvents, visibleEventCount]);
+    }, [foreseen, latestTurnRecord, liveStageBase, liveTurnRecord, olderTurnRecord, openPanel, realTimeDate, realTimeStaging, skipInFlight, stagedBase, totalVisibleEvents, visibleEventCount]);
+
+    // ---- Real time (runtime/realTimeClock.js) ---------------------------------
+    // A way of playing the ordinary skip: a month is written, then played day
+    // by day at the chosen speed, each event revealed on its own date and the
+    // map staged to match, while the next month is written in the background
+    // (AI/gameplay.js prefetchTimelineJump). At the month's end the month
+    // written ahead is opened (applyPrefetchedTurn), or, when there is none, a
+    // month is written there and then. "Act now" cuts the month where the clock
+    // stands (Intervene, AI/intervene.js), and the next month is written after
+    // the player's orders.
+    const realTimeRef = React.useRef(realTime);
+    useEffect(() => { realTimeRef.current = realTime; }, [realTime]);
+    // The month the clock is on, by its record's id.
+    const realTimeRecordRef = React.useRef(null);
+    // Set by a cut: the shorter month that lands is one already played.
+    const realTimeCutRef = React.useRef(false);
+    // The month written ahead: { controller, promise, done, ready }.
+    const prefetchRef = React.useRef(null);
+    const [prefetchState, setPrefetchState] = useState("");
+    const realTimeBusyRef = React.useRef(false);
+    // The latest handlers, for the async steps that outlive a render.
+    const runJumpRef = React.useRef(runJump);
+    runJumpRef.current = runJump;
+    const runInterveneRef = React.useRef(runIntervene);
+    runInterveneRef.current = runIntervene;
+
+    const dropPrefetch = useCallback(async () => {
+        const entry = prefetchRef.current;
+        prefetchRef.current = null;
+        setPrefetchState("");
+        if (entry && !entry.done) {
+            entry.controller.abort(new DOMException("Real time: the month ahead was called off.", "AbortError"));
+            await entry.promise;
+        }
+        await discardPrefetchedTurn().catch(() => {});
+    }, []);
+
+    const startPrefetch = useCallback(() => {
+        if (prefetchRef.current) return;
+        stopFrontsPrethink();
+        const controller = new AbortController();
+        const entry = { controller, done: false, ready: false, promise: null };
+        entry.promise = prefetchTimelineJump({ days: REAL_TIME_MONTH_DAYS, signal: controller.signal })
+            .then((result) => { entry.ready = Boolean(result?.prefetched); })
+            .catch((prefetchError) => {
+                if (!controller.signal.aborted) {
+                    logDebugEvent("turn", "Real time: the month ahead could not be written; it will be written when the clock gets there.", prefetchError?.message || String(prefetchError));
+                }
+            })
+            .finally(() => {
+                entry.done = true;
+                if (prefetchRef.current === entry) setPrefetchState(entry.ready ? "ready" : "");
+            });
+        prefetchRef.current = entry;
+        setPrefetchState("ahead");
+    }, []);
+
+    // A new month on the record while real time runs: the clock starts it from
+    // its first day and the month after it starts being written. One a cut
+    // left is already played, and the next is written once the player plays on.
+    useEffect(() => {
+        if (!realTime.on || !latestTurnRecord?.id) return;
+        if (realTimeRecordRef.current === latestTurnRecord.id) return;
+        realTimeRecordRef.current = latestTurnRecord.id;
+        if (realTimeCutRef.current) {
+            realTimeCutRef.current = false;
+            setRealTimeClock({ recordId: latestTurnRecord.id, day: monthLength(latestTurnRecord.fromDate, latestTurnRecord.toDate) });
+            return;
+        }
+        setRealTimeClock({ recordId: latestTurnRecord.id, day: 0 });
+        setVisibleEventCount(1);
+        startPrefetch();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [latestTurnRecord?.id, realTime.on]);
+
+    // The clock itself.
+    const clockRunning = realTime.on && !realTime.paused && !isLoading && realTimeOnRecord && realTimeLength > 0 && !realTimePlayed;
+    useEffect(() => {
+        if (!clockRunning) return undefined;
+        let last = Date.now();
+        const timer = window.setInterval(() => {
+            const now = Date.now();
+            const elapsed = now - last;
+            last = now;
+            setRealTimeClock((clock) => ({ ...clock, day: advanceDay(clock.day, elapsed, realTimeRef.current.speed, realTimeLength) }));
+        }, 100);
+        return () => window.clearInterval(timer);
+    }, [clockRunning, realTimeLength]);
+
+    // Each event is revealed when the clock reaches its date.
+    useEffect(() => {
+        if (!realTime.on || !realTimeOnRecord) return;
+        const events = latestTurnRecord.events ?? [];
+        if (!events.length) return;
+        const reached = realTimePlayed ? events.length : Math.max(1, eventsReachedBy(events, realTimeDate));
+        if (reached > visibleEventCountRef.current) {
+            setVisibleEventCount(reached);
+            unseenEvents.markSeenThrough(events.map((event) => event?.id).filter(Boolean), reached);
+        }
+    }, [latestTurnRecord, realTime.on, realTimeDate, realTimeOnRecord, realTimePlayed]);
+
+    // The month's end: open the month written ahead, or write one now.
+    useEffect(() => {
+        if (!realTime.on || realTime.paused || isLoading || !realTimePlayed || realTimeBusyRef.current) return;
+        realTimeBusyRef.current = true;
+        (async () => {
+            const stillPlaying = () => realTimeRef.current.on && !realTimeRef.current.paused;
+            try {
+                const entry = prefetchRef.current;
+                if (entry && !entry.done) {
+                    setRealTimeStatus("waiting");
+                    await entry.promise;
+                    if (!stillPlaying()) return;
+                }
+                if (prefetchRef.current?.ready) {
+                    prefetchRef.current = null;
+                    setPrefetchState("");
+                    setRealTimeStatus("applying");
+                    setIsLoading(true);
+                    try {
+                        const result = await applyPrefetchedTurn();
+                        if (result) {
+                            setGameData(result.game);
+                            setEvents(result.events);
+                            setWorldState(result.world);
+                            scheduleFrontsPrethink();
+                            return;
+                        }
+                    } catch (applyError) {
+                        console.error("Real time: the month written ahead could not be opened.", applyError);
+                        setError(playerFacingJumpError(applyError));
+                        setRealTime((current) => ({ ...current, paused: true }));
+                        return;
+                    } finally {
+                        setIsLoading(false);
+                    }
+                }
+                prefetchRef.current = null;
+                setPrefetchState("");
+                if (!stillPlaying()) return;
+                setRealTimeStatus("writing");
+                const written = await runJumpRef.current(REAL_TIME_MONTH_DAYS, "jump");
+                // A failed or cancelled month stops the clock, with the
+                // Timeline panel's notice saying why.
+                if (!written) setRealTime((current) => ({ ...current, paused: true }));
+            } finally {
+                realTimeBusyRef.current = false;
+                setRealTimeStatus("");
+            }
+        })();
+    }, [realTime.on, realTime.paused, isLoading, realTimePlayed]);
+
+    const startRealTime = () => {
+        if (isLoading || jumpAbortRef.current) return;
+        // The month on screen counts as played: the clock goes on from its end.
+        realTimeRecordRef.current = latestTurnRecord?.id ?? null;
+        realTimeCutRef.current = false;
+        setRealTimeClock({ recordId: latestTurnRecord?.id ?? null, day: realTimeLength });
+        if (latestTurnRecord?.events?.length) revealAllEvents();
+        setRealTime((current) => ({ ...current, on: true, paused: false }));
+        logDebugEvent("turn", "Real time started.", { round: gameData?.round ?? 0 });
+        setPanel(null);
+    };
+
+    const stopRealTime = () => {
+        if (!realTimeRef.current.on) return;
+        setRealTime((current) => ({ ...current, on: false, paused: false }));
+        realTimeRecordRef.current = null;
+        setRealTimeStatus("");
+        void dropPrefetch();
+        logDebugEvent("turn", "Real time stopped.", { round: gameData?.round ?? 0 });
+    };
+
+    // "Act now": the clock stops, the month ahead is called off, and the month
+    // on the clock is cut where it stands, so the orders the player gives now
+    // come before whatever was to follow. The next month is written when the
+    // player plays on.
+    const actInRealTime = async () => {
+        if (!realTime.on || isLoading) return;
+        setRealTime((current) => ({ ...current, paused: true }));
+        setRealTimeStatus("cutting");
+        try {
+            await dropPrefetch();
+            const total = latestTurnRecord?.events?.length ?? 0;
+            const reached = Math.max(1, eventsReachedBy(latestTurnRecord?.events ?? [], realTimeDate));
+            if (!realTimePlayed && canInterveneTurn && reached < total) {
+                realTimeCutRef.current = true;
+                const cut = await runInterveneRef.current({ keep: reached, atDate: realTimeDate });
+                if (!cut) realTimeCutRef.current = false;
+                else return;
+            }
+            // Nothing left to cut: the month's remaining days pass quietly.
+            setRealTimeClock((clock) => ({ ...clock, day: realTimeLength }));
+        } finally {
+            setRealTimeStatus("");
+        }
+    };
+
+    const realTimeBarStatus = realTimeStatus
+        || (realTime.paused ? "paused" : prefetchState);
 
     // Never leave a stale override behind when this widget unmounts.
     useEffect(
@@ -3875,7 +4145,8 @@ const DateWidget = ({
         isRetryingHeld={isRetryingHeld}
         modeSuggestion={modeSuggestion}
         onAcceptModeSuggestion={acceptModeSuggestion}
-        onAutoJump={() => runJump(365, "auto")}
+        onAutoJump={() => { stopRealTime(); runJump(365, "auto"); }}
+        onStartRealTime={realTime.on ? null : startRealTime}
         onCancel={cancelJump}
         onClose={() => setPanel(null)}
         onDeclineModeSuggestion={declineModeSuggestion}
@@ -3884,10 +4155,10 @@ const DateWidget = ({
         onApplyParked={applyHeldParked}
         onDiscardParked={discardHeldParked}
         parkedHeld={parkedHeld}
-        onJump={(days) => runJump(days, "jump")}
+        onJump={(days) => { stopRealTime(); runJump(days, "jump"); }}
         onRetryHeld={retryHeld}
         onRetryWholeSkip={retryWholeSkip}
-        onUndo={runUndo}
+        onUndo={() => { stopRealTime(); return runUndo(); }}
         offeredInteractive={skipInFlight ? null : shownOffer}
         progressLabel={jumpProgress}
         progressStartedAt={progressStartedAt}
@@ -4047,6 +4318,24 @@ const DateWidget = ({
         {isLoading ? <SpinnerRing size={15} tone="rgba(255,255,255,0.28)" /> : "\u00BB"}
         </button>
         </div>
+        {realTime.on && (
+            <RealTimeBar
+            surfaceStyle={{
+                ...widgetSurface,
+                ...dockStyle,
+                top: `calc(${typeof topOffset === "number" ? `${topOffset}px` : topOffset || "0px"} + ${isMobile ? "3.6rem" : "3.9rem"})`,
+                ...(isMobile ? { width: "min(24rem, calc(100vw - 4.5rem))" } : null),
+            }}
+            paused={realTime.paused}
+            speed={realTime.speed}
+            status={realTimeBarStatus}
+            canAct={!isLoading && !realTimeStatus}
+            onTogglePause={() => setRealTime((current) => ({ ...current, paused: !current.paused }))}
+            onSpeed={(speed) => setRealTime((current) => ({ ...current, speed: clampSpeed(speed) }))}
+            onAct={actInRealTime}
+            onStop={stopRealTime}
+            />
+        )}
         </>
     );
 };

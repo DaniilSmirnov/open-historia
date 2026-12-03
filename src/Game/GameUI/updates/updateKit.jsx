@@ -186,6 +186,7 @@ export const ICONS = Object.freeze({
   eye: (size) => <svg {...iconFrame} height={size} width={size}><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" /><circle cx="12" cy="12" r="2.6" /></svg>,
   map: (size) => <svg {...iconFrame} height={size} width={size}><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" /></svg>,
   gear: (size) => <svg {...iconFrame} height={size} width={size}><circle cx="12" cy="12" r="3.2" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" /></svg>,
+  clock: (size) => <svg {...iconFrame} height={size} width={size}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></svg>,
   star: (size) => <svg {...iconFrame} height={size} width={size}><path d="M12 3l2.6 5.6 6.1.7-4.5 4.1 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.1 6.1-.7z" /></svg>,
   book: (size) => <svg {...iconFrame} height={size} width={size}><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" /></svg>,
   note: (size) => <svg {...iconFrame} height={size} width={size}><path d="M9 18V5l11-2v13" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="17.5" cy="16" r="2.5" /></svg>,
