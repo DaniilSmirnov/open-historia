@@ -4001,7 +4001,7 @@ const DateWidget = ({
 
     // A new month on the record while real time runs: the clock starts it from
     // its first day and the month after it starts being written. One a cut
-    // left is already played, and the next is written once the player plays on.
+    // left is already played, and the next is written from it at once.
     useEffect(() => {
         if (!realTime.on || !latestTurnRecord?.id) return;
         if (realTimeRecordRef.current === latestTurnRecord.id) return;
@@ -4009,6 +4009,10 @@ const DateWidget = ({
         if (realTimeCutRef.current) {
             realTimeCutRef.current = false;
             setRealTimeClock({ recordId: latestTurnRecord.id, day: monthLength(latestTurnRecord.fromDate, latestTurnRecord.toDate) });
+            // The next period starts being written at once, from the cut, not
+            // when play is pressed: orders given meanwhile rewrite it (below),
+            // so play opens it with them instead of waiting minutes for it.
+            startPrefetch();
             return;
         }
         setRealTimeClock({ recordId: latestTurnRecord.id, day: 0 });
@@ -4091,7 +4095,8 @@ const DateWidget = ({
             ? (latestTurnRecord.events?.length ?? 0)
             : eventsReachedBy(latestTurnRecord.events ?? [], liveDateOf(latestTurnRecord.fromDate, day)));
         setRealTime({ on: true, paused: true, speed: kept.speed });
-        if (!monthPlayed(day, length)) startPrefetch();
+        // Played to its end or not, the period after it is written meanwhile.
+        startPrefetch();
         logDebugEvent("turn", "Real time resumed where its clock stood, paused.", { day });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [latestTurnRecord?.id]);
