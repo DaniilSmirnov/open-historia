@@ -2894,8 +2894,10 @@ const DateWidget = ({
         // Whether the turn was written, for real time, which goes on from it.
         let written = false;
         try {
-            // No onEvents with the setting off: nothing streams anywhere.
-            const onEvents = live ? showStreamedEvents : undefined;
+            // No onEvents with the setting off: nothing streams anywhere. Nor in
+            // real time, where the clock reveals each event on its date: the
+            // month being written stays unread until the clock plays it.
+            const onEvents = live && !realTimeRef.current.on ? showStreamedEvents : undefined;
             const result = mode === "auto"
             ? await simulateAutoJump({ days, signal: controller.signal, onProgress: showSkipPhase, onEvents, retryDirective })
             : await simulateTimelineJump({
@@ -3163,7 +3165,7 @@ const DateWidget = ({
         try {
             const options = { signal: controller.signal, onProgress: showSkipPhase };
             const result = kind === HELD_TURN.segment
-                ? await retryPendingJumpSegment({ ...options, onEvents: live ? showStreamedEvents : undefined })
+                ? await retryPendingJumpSegment({ ...options, onEvents: live && !realTimeRef.current.on ? showStreamedEvents : undefined })
                 : kind === HELD_TURN.board
                     ? await retryPendingProjectsJump({ signal: controller.signal })
                     : kind === HELD_TURN.events
