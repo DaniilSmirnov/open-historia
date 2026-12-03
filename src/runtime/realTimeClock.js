@@ -74,3 +74,47 @@ export const eventsReachedBy = (events, liveDate) => {
 
 // Whether the clock has played the whole month.
 export const monthPlayed = (day, length) => (Number(day) || 0) >= Math.max(0, Number(length) || 0);
+
+// Where the clock stood, kept on this device so a reload (or the app closed
+// mid-month) comes back to the same day, paused: the month it was playing is
+// already written, and only the clock's place in it would be lost. Named by the
+// month's record, so another game, an undo or a new month is never mistaken for
+// it. Storage that refuses (a private window) keeps nothing.
+export const REAL_TIME_CLOCK_KEY = "oh-real-time-clock";
+
+const storageOf = (storage) => {
+  if (storage) return storage;
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+};
+
+export const saveRealTimeClock = ({ recordId, day, speed }, storage = null) => {
+  const store = storageOf(storage);
+  if (!store || !recordId) return;
+  try {
+    store.setItem(REAL_TIME_CLOCK_KEY, JSON.stringify({ recordId: String(recordId), day: Math.max(0, Number(day) || 0), speed: clampSpeed(speed) }));
+  } catch { /* nothing kept */ }
+};
+
+export const forgetRealTimeClock = (storage = null) => {
+  const store = storageOf(storage);
+  try {
+    store?.removeItem(REAL_TIME_CLOCK_KEY);
+  } catch { /* nothing to forget */ }
+};
+
+// The clock kept for the month `recordId`, or null.
+export const savedRealTimeClock = (recordId, storage = null) => {
+  const store = storageOf(storage);
+  if (!store || !recordId) return null;
+  try {
+    const kept = JSON.parse(store.getItem(REAL_TIME_CLOCK_KEY) || "null");
+    if (!kept || kept.recordId !== String(recordId)) return null;
+    return { recordId: kept.recordId, day: Math.max(0, Number(kept.day) || 0), speed: clampSpeed(kept.speed) };
+  } catch {
+    return null;
+  }
+};

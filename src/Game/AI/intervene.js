@@ -107,10 +107,11 @@ export const closingDateAfterIntervene = ({ keptEvents = [], originDate = "", mi
 
 // The journal cut down to its first `keptCount` events — the ones revealed —
 // as the result a turn is applied from. `dropped` is what never happened, for
-// the receipt and the log.
-export const truncateTurn = (journal, keptCount, { originDate = "", minimumDate = "" } = {}) => {
+// the receipt and the log. At least one event is kept, unless `allowNone`:
+// real time may cut a month before its first event, on the clock's date.
+export const truncateTurn = (journal, keptCount, { originDate = "", minimumDate = "", allowNone = false } = {}) => {
     const events = asArray(journal?.events);
-    const count = Math.max(1, Math.min(events.length, Math.round(Number(keptCount) || 0)));
+    const count = Math.max(allowNone ? 0 : 1, Math.min(events.length, Math.round(Number(keptCount) || 0)));
     const kept = events.slice(0, count);
     const dropped = events.slice(count);
     const journalIds = events.map((event) => asText(event?.id));
@@ -151,8 +152,13 @@ export const truncateTurn = (journal, keptCount, { originDate = "", minimumDate 
 export const describeIntervention = ({ kept = [], dropped = [], closingDate = "" } = {}) => {
     const last = asArray(kept).at(-1);
     const count = asArray(dropped).length;
-    if (!last || !count) return "";
+    if (!count) return "";
     const titles = asArray(dropped).slice(0, 3).map((event) => `"${asText(event?.title)}"`).join(", ");
+    if (!last) {
+        return `The player stopped the round on ${closingDate}, before anything you wrote for it had happened, to act. `
+            + `The ${count === 1 ? "event" : `${count} events`} you wrote ${count === 1 ? "was" : "were"} discarded and never happened (${titles}${count > 3 ? ", …" : ""}). `
+            + `The world stands at ${closingDate}; nothing after that date is history, and the player's orders now come before it.`;
+    }
     return `The player stopped the round after "${asText(last.title)}" (${asText(last.date)}) to act. `
         + `The ${count === 1 ? "event" : `${count} events`} you wrote after it ${count === 1 ? "was" : "were"} discarded and never happened (${titles}${count > 3 ? ", …" : ""}). `
         + `The world stands at ${closingDate}; nothing after that date is history, and the player's orders now come before it.`;

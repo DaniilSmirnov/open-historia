@@ -64,3 +64,19 @@ test("a month is played once the clock reaches its length", () => {
   assert.equal(monthPlayed(30, 30), true);
   assert.equal(monthPlayed(0, 0), true);
 });
+
+test("the clock is kept for its month and given back only for that month", async () => {
+  const { saveRealTimeClock, savedRealTimeClock, forgetRealTimeClock } = await import("./realTimeClock.js");
+  const items = new Map();
+  const storage = { getItem: (key) => items.get(key) ?? null, setItem: (key, value) => items.set(key, value), removeItem: (key) => items.delete(key) };
+  saveRealTimeClock({ recordId: "1939-10-01-r4-e9-0", day: 12.4, speed: 9 }, storage);
+  assert.deepEqual(savedRealTimeClock("1939-10-01-r4-e9-0", storage), { recordId: "1939-10-01-r4-e9-0", day: 12.4, speed: REAL_TIME_SPEEDS.length - 1 });
+  assert.equal(savedRealTimeClock("1939-11-01-r5-e12-0", storage), null);
+  forgetRealTimeClock(storage);
+  assert.equal(savedRealTimeClock("1939-10-01-r4-e9-0", storage), null);
+  // Storage that throws keeps nothing and breaks nothing.
+  const refusing = { getItem: () => { throw new Error("no"); }, setItem: () => { throw new Error("no"); }, removeItem: () => { throw new Error("no"); } };
+  saveRealTimeClock({ recordId: "x", day: 1, speed: 1 }, refusing);
+  assert.equal(savedRealTimeClock("x", refusing), null);
+  forgetRealTimeClock(refusing);
+});

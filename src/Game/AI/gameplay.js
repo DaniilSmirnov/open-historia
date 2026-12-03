@@ -9058,7 +9058,8 @@ export const canInterveneInLastTurn = async () => {
   const round = game?.round || 1;
   const snapshots = restorePointsFor(await loadRollbackSnapshots(), { round });
   if (restorePointProblem(snapshots, { round, campaignId: activeCampaignId() })) return false;
-  return normalizeArray(snapshots[0]?.turn?.events).length > 1;
+  // One event is enough: real time may cut a month before it (interveneAfterEvent's atDate).
+  return normalizeArray(snapshots[0]?.turn?.events).length > 0;
 };
 
 // Intervene (intervene.js): stop the last turn after its `keptCount`-th event —
@@ -9090,7 +9091,8 @@ export const interveneAfterEvent = async (keptCount, { atDate = "" } = {}) => {
       && (!stopDate || compareGameDates(cutDate, stopDate) < 0)
       ? normalizeGameDate(cutDate)
       : dayAfterOrigin;
-    const { result: truncated, kept, dropped, closingDate } = truncateTurn(journal, keptCount, { originDate, minimumDate });
+    // Real time cuts on its clock's date, which may come before the first event.
+    const { result: truncated, kept, dropped, closingDate } = truncateTurn(journal, keptCount, { originDate, minimumDate, allowNone: Boolean(cutDate) });
     if (!dropped.length) return null;
 
     // Back to the moment before the turn, then forward again with only what the
@@ -18381,7 +18383,11 @@ export const simulateTimelineJump = async ({ days, mode = "jump", onEvents, onPr
   // A kept skip too, and its stored copy: this skip starts from the campaign
   // as it stands, and a new round makes the kept one stale anyway.
   if (discardParkedTurn()) void forgetStoredParkedTurn(activeCampaignId());
-  beginSimulation();
+  // A month written ahead writes nothing until the clock reaches it, so the
+  // player goes on playing meanwhile: it does not hold the turn lock. What the
+  // player (or anything else) writes in that time makes it stale, and it is
+  // written afresh (applyPrefetchedTurn).
+  if (!prefetch) beginSimulation();
   // The skip's phases (skipPhases.js): said to the panel as each starts, timed
   // and counted into one log line when the skip lands. The request count comes
   // from the skip's budget once there is one.
@@ -18553,7 +18559,7 @@ export const simulateTimelineJump = async ({ days, mode = "jump", onEvents, onPr
   await runJumpSegments({ context: jumpContext, onEvents, onProgress, signal, state: jumpState });
   return await finishTimelineJump({ context: jumpContext, signal, state: jumpState });
   } finally {
-    endSimulation();
+    if (!prefetch) endSimulation();
   }
 };
 
@@ -18650,7 +18656,29 @@ let prefetchedTurn = null;
 
 export const prefetchTimelineJump = async ({ days, signal, onProgress } = {}) => {
   discardPrefetchedTurn();
-  return simulateTimelineJump({ days, mode: "jump", signal, onProgress, prefetch: true });
+  try {
+    return await simulateTimelineJump({ days, mode: "jump", signal, onProgress, prefetch: true });
+  } catch (error) {
+    // A month written ahead is never held for the player: it is written
+    // again when the clock gets there, with its notices if it fails then.
+    discardHeldTurns();
+    throw error;
+  }
+};
+
+// Whether the save still stands as the month written ahead read it: the
+// round and date, and the world and the events, which it writes back whole.
+// The queued orders and the chats are read again at the write, so they may
+// have moved.
+const prefetchStillFits = async (applyArgs) => {
+  if (await heldTurnIsStale(applyArgs.baseGame)) return false;
+  try {
+    const now = withDiplomaticLedgerMigration(await readGameStateBundle({ force: true }));
+    return JSON.stringify(now.world) === JSON.stringify(applyArgs.baseWorld)
+      && JSON.stringify(now.events) === JSON.stringify(applyArgs.baseEvents);
+  } catch {
+    return false;
+  }
 };
 
 // Whether a month written ahead waits for the clock, for this campaign.
@@ -18674,9 +18702,9 @@ export const applyPrefetchedTurn = async ({ signal } = {}) => {
     return null;
   }
   const { applyArgs } = kept;
-  if (await heldTurnIsStale(applyArgs.baseGame)) {
+  if (!(await prefetchStillFits(applyArgs))) {
     if (prefetchedTurn === kept) prefetchedTurn = null;
-    logDebugEvent("turn", "Real time: the month written ahead was thrown away; the round moved after it was read.");
+    logDebugEvent("turn", "Real time: the month written ahead was thrown away; the game changed after it was read, so the month is written afresh.");
     return null;
   }
   if (prefetchedTurn !== kept) return null;

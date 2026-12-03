@@ -68,7 +68,7 @@ import { useRuntimeState } from "../../runtime/useRuntimeState.js";
 import { MAP_SETTING_KEYS, getMapSettingDefaultOn, useMapSetting, useMapSettingValue, useMotionSetting } from "../../runtime/mapSettings.js";
 import { formatGameDateReadable, isGameDate, normalizeGameDate } from "../../runtime/gameDates.js";
 import { jumpDayStep, jumpTargetDate } from "../../runtime/jumpDates.js";
-import { REAL_TIME_DEFAULT_SPEED, REAL_TIME_MONTH_DAYS, advanceDay, clampSpeed, eventsReachedBy, liveDateOf, monthLength, monthPlayed } from "../../runtime/realTimeClock.js";
+import { REAL_TIME_DEFAULT_SPEED, REAL_TIME_MONTH_DAYS, advanceDay, clampSpeed, eventsReachedBy, forgetRealTimeClock, liveDateOf, monthLength, monthPlayed, saveRealTimeClock, savedRealTimeClock } from "../../runtime/realTimeClock.js";
 import { RealTimeBar } from "./RealTimeBar.jsx";
 import {
     MAP_CHANGE_KIND_LABELS,
@@ -2059,6 +2059,8 @@ const TurnPicker = ({ index, count, onOlder, onNewer, round, rangeLabel }) => {
 
 const TimelineHistoryPanel = ({
     isOpen,
+    // Real time's clock reveals the events on their dates: no buttons of its own.
+    clockReveals = false,
     onRevealNextEvent,
     onRevealAll,
     lookups,
@@ -2382,7 +2384,7 @@ const TimelineHistoryPanel = ({
                     </div>
                 );
             })}
-            {hasMoreEvents && (
+            {hasMoreEvents && !clockReveals && (
                 <>
                 <button
                 type="button"
@@ -3308,7 +3310,8 @@ const DateWidget = ({
     // Real time cuts where its clock stands: `keep` the events it has reached,
     // `atDate` its date, which the round then stops on.
     const runIntervene = async ({ keep: keepCount = visibleEventCount, atDate = "" } = {}) => {
-        const keep = Math.max(1, Number(keepCount) || 1);
+        // Real time may cut before the month's first event, on its clock's date.
+        const keep = Math.max(atDate ? 0 : 1, Math.round(Number(keepCount) || 0));
         if (isLoading || jumpAbortRef.current || !canInterveneTurn) return false;
         setIsLoading(true);
         setError("");
@@ -3456,7 +3459,8 @@ const DateWidget = ({
     // older turn being reread: the map shows the world as it is now.
     const activeVisibleEvent =
     openPanel === "history" && totalVisibleEvents > 0 && !olderTurnRecord
-    ? displayRecord.events[Math.min(Math.max(visibleEventCount, 1), totalVisibleEvents) - 1]
+    && visibleEventCount > 0
+    ? displayRecord.events[Math.min(visibleEventCount, totalVisibleEvents) - 1]
     : null;
 
     // Resolve a valid date defensively: gameDate, else startDate, else nothing.
@@ -3887,7 +3891,8 @@ const DateWidget = ({
             setFrontsOverride(null);
             return;
         }
-        const revealed = record.events.slice(0, Math.max(1, visibleEventCount));
+        // Real time reveals nothing before the clock reaches the first event's date.
+        const revealed = record.events.slice(0, realTimeStaging ? visibleEventCount : Math.max(1, visibleEventCount));
         const { world: stagedWorld } = applyEventImpactsToWorld({
             colors: {},
             events: revealed,
@@ -3992,10 +3997,42 @@ const DateWidget = ({
             return;
         }
         setRealTimeClock({ recordId: latestTurnRecord.id, day: 0 });
-        setVisibleEventCount(1);
+        setVisibleEventCount(eventsReachedBy(latestTurnRecord.events ?? [], latestTurnRecord.fromDate));
         startPrefetch();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [latestTurnRecord?.id, realTime.on]);
+
+    // Where the clock stands is kept on this device, a day at a time, so a
+    // reload comes back to it (paused) rather than to the month's end.
+    const realTimeWholeDay = Math.floor(realTimeDay);
+    useEffect(() => {
+        if (!realTime.on || !realTimeOnRecord) return;
+        saveRealTimeClock({ recordId: latestTurnRecord.id, day: realTimeWholeDay, speed: realTime.speed });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [realTime.on, realTime.speed, realTimeOnRecord, realTimeWholeDay]);
+    // Once, when the game's newest month is known: a clock kept for that very
+    // month is put back where it stood, paused, and the month after it starts
+    // being written again.
+    const realTimeRestoredRef = React.useRef(false);
+    useEffect(() => {
+        if (realTimeRestoredRef.current || !latestTurnRecord?.id) return;
+        realTimeRestoredRef.current = true;
+        if (realTimeRef.current.on) return;
+        const kept = savedRealTimeClock(latestTurnRecord.id);
+        if (!kept) return;
+        const length = monthLength(latestTurnRecord.fromDate, latestTurnRecord.toDate);
+        const day = Math.min(kept.day, length);
+        realTimeRecordRef.current = latestTurnRecord.id;
+        realTimeCutRef.current = false;
+        setRealTimeClock({ recordId: latestTurnRecord.id, day });
+        setVisibleEventCount(monthPlayed(day, length)
+            ? (latestTurnRecord.events?.length ?? 0)
+            : eventsReachedBy(latestTurnRecord.events ?? [], liveDateOf(latestTurnRecord.fromDate, day)));
+        setRealTime({ on: true, paused: true, speed: kept.speed });
+        if (!monthPlayed(day, length)) startPrefetch();
+        logDebugEvent("turn", "Real time resumed where its clock stood, paused.", { day });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [latestTurnRecord?.id]);
 
     // The clock itself.
     const clockRunning = realTime.on && !realTime.paused && !isLoading && realTimeOnRecord && realTimeLength > 0 && !realTimePlayed;
@@ -4016,12 +4053,14 @@ const DateWidget = ({
         if (!realTime.on || !realTimeOnRecord) return;
         const events = latestTurnRecord.events ?? [];
         if (!events.length) return;
-        const reached = realTimePlayed ? events.length : Math.max(1, eventsReachedBy(events, realTimeDate));
-        if (reached > visibleEventCountRef.current) {
+        const reached = realTimePlayed ? events.length : eventsReachedBy(events, realTimeDate);
+        // The clock owns the reveal while real time runs: whatever else set it
+        // (the reveal a written skip carries over), it is what the date has reached.
+        if (reached !== visibleEventCountRef.current) {
             setVisibleEventCount(reached);
             unseenEvents.markSeenThrough(events.map((event) => event?.id).filter(Boolean), reached);
         }
-    }, [latestTurnRecord, realTime.on, realTimeDate, realTimeOnRecord, realTimePlayed]);
+    }, [latestTurnRecord, realTime.on, realTimeDate, realTimeOnRecord, realTimePlayed, visibleEventCount]);
 
     // The month's end: open the month written ahead, or write one now.
     useEffect(() => {
@@ -4091,6 +4130,7 @@ const DateWidget = ({
         setRealTime((current) => ({ ...current, on: false, paused: false }));
         realTimeRecordRef.current = null;
         setRealTimeStatus("");
+        forgetRealTimeClock();
         void dropPrefetch();
         logDebugEvent("turn", "Real time stopped.", { round: gameData?.round ?? 0 });
     };
@@ -4106,7 +4146,7 @@ const DateWidget = ({
         try {
             await dropPrefetch();
             const total = latestTurnRecord?.events?.length ?? 0;
-            const reached = Math.max(1, eventsReachedBy(latestTurnRecord?.events ?? [], realTimeDate));
+            const reached = eventsReachedBy(latestTurnRecord?.events ?? [], realTimeDate);
             if (!realTimePlayed && canInterveneTurn && reached < total) {
                 realTimeCutRef.current = true;
                 const cut = await runInterveneRef.current({ keep: reached, atDate: realTimeDate });
@@ -4168,6 +4208,7 @@ const DateWidget = ({
         />
         <TimelineHistoryPanel
         isOpen={openPanel === "history"}
+        clockReveals={realTimeStaging && !olderTurnRecord}
         onRevealNextEvent={revealNextEvent}
         onRevealAll={revealAllEvents}
         lookups={cardLookups}

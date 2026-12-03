@@ -88,6 +88,7 @@ const NEW_UPDATES = [
             icon: "book",
             items: [
               "While you watch one month, the next is already being written, so the clock waits less.",
+              "You can keep giving orders while the clock runs: they are carried out from the next month on.",
               "Find it in the Timeline panel, beside Auto-jump. The ordinary time skips are all still there.",
             ],
           },

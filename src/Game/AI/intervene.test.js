@@ -76,6 +76,11 @@ test("ledger records bound only to discarded events go with them; baselines and 
 test("a stop keeps at least one event and never more than the round has", () => {
     assert.equal(truncateTurn(turn(), 99, {}).dropped.length, 0, "asking for more than there is keeps everything");
     assert.equal(truncateTurn(turn(), 0, {}).kept.length, 1, "at least one event is always kept");
+    // Real time cuts on its clock's date, which may come before the first event.
+    const none = truncateTurn(turn(), 0, { originDate: "2014-04-21", minimumDate: "2014-04-23", allowNone: true });
+    assert.equal(none.kept.length, 0);
+    assert.equal(none.dropped.length, turn().events.length);
+    assert.equal(none.closingDate, "2014-04-23", "the round stops on the clock's date");
 });
 
 test("the outreach and the summary ride along; the mode is the turn's", () => {
