@@ -8,6 +8,8 @@ import {
   liveDateOf,
   monthLength,
   monthPlayed,
+  plannedOrdersKey,
+  spanForSpeed,
 } from "./realTimeClock.js";
 
 test("a month's length is its whole days, and nothing for a date the calendar cannot place", () => {
@@ -79,4 +81,25 @@ test("the clock is kept for its month and given back only for that month", async
   saveRealTimeClock({ recordId: "x", day: 1, speed: 1 }, refusing);
   assert.equal(savedRealTimeClock("x", refusing), null);
   forgetRealTimeClock(refusing);
+});
+
+test("a faster clock has a longer period written ahead", () => {
+  assert.equal(spanForSpeed(0), 30);
+  assert.equal(spanForSpeed(1), 30);
+  assert.equal(spanForSpeed(2), 60);
+  assert.equal(spanForSpeed(3), 90);
+  assert.equal(spanForSpeed(99), 90);
+  for (let speed = 1; speed < REAL_TIME_SPEEDS.length; speed += 1) {
+    assert.ok(spanForSpeed(speed) >= spanForSpeed(speed - 1));
+  }
+});
+
+test("only a change to the orders still planned changes the orders' key", () => {
+  const a = { id: "a", status: "planned", text: "Mobilise" };
+  const b = { id: "b", status: "planned", text: "Fortify Warsaw" };
+  const done = { id: "c", status: "done", text: "Old" };
+  assert.equal(plannedOrdersKey([a, b]), plannedOrdersKey([b, a, done]));
+  assert.notEqual(plannedOrdersKey([a]), plannedOrdersKey([a, b]));
+  assert.notEqual(plannedOrdersKey([a]), plannedOrdersKey([{ ...a, text: "Mobilise the reserve" }]));
+  assert.equal(plannedOrdersKey(null), plannedOrdersKey([]));
 });

@@ -12,6 +12,7 @@ import {
     loadRegionCatalog,
     loadRollbackSnapshot,
     loadRollbackSnapshotIndex,
+    JSON_URLS,
 } from "../../runtime/assets.js";
 import { undoableTurns } from "../../runtime/turnCommit.js";
 import { applyParkedTurn, applyPrefetchedTurn, canInterveneInLastTurn, discardPrefetchedTurn, prefetchTimelineJump, declineInteractiveOffer, discardKeptTurn, heldSkipToRerun, interveneAfterEvent, loadParkedTurn, maybeGeneratePregameHistory, maybeOpenScenarioFronts, retryHeldPlayerEvents, retryPendingJumpSegment, retryPendingProjectsJump, retryPendingChecksJump, rollBackToSnapshot, simulateAutoJump, simulateTimelineJump } from "../AI/gameplayLazy.js";
@@ -46,6 +47,7 @@ import { isMainMenuOpen, useMainMenuOpen } from "./libraryBar";
 import {
     applyEventImpactsToWorld,
     normalizeActions,
+    readActionsState,
 } from "../../runtime/gameState.js";
 import {
     buildFocusContext,
@@ -68,7 +70,7 @@ import { useRuntimeState } from "../../runtime/useRuntimeState.js";
 import { MAP_SETTING_KEYS, getMapSettingDefaultOn, useMapSetting, useMapSettingValue, useMotionSetting } from "../../runtime/mapSettings.js";
 import { formatGameDateReadable, isGameDate, normalizeGameDate } from "../../runtime/gameDates.js";
 import { jumpDayStep, jumpTargetDate } from "../../runtime/jumpDates.js";
-import { REAL_TIME_DEFAULT_SPEED, REAL_TIME_MONTH_DAYS, advanceDay, clampSpeed, eventsReachedBy, forgetRealTimeClock, liveDateOf, monthLength, monthPlayed, saveRealTimeClock, savedRealTimeClock } from "../../runtime/realTimeClock.js";
+import { REAL_TIME_DEFAULT_SPEED, advanceDay, clampSpeed, eventsReachedBy, forgetRealTimeClock, liveDateOf, monthLength, monthPlayed, plannedOrdersKey, saveRealTimeClock, savedRealTimeClock, spanForSpeed } from "../../runtime/realTimeClock.js";
 import { RealTimeBar } from "./RealTimeBar.jsx";
 import {
     MAP_CHANGE_KIND_LABELS,
@@ -3970,8 +3972,13 @@ const DateWidget = ({
         if (prefetchRef.current) return;
         stopFrontsPrethink();
         const controller = new AbortController();
-        const entry = { controller, done: false, ready: false, promise: null };
-        entry.promise = prefetchTimelineJump({ days: REAL_TIME_MONTH_DAYS, signal: controller.signal })
+        // The faster the clock, the longer the period asked for (spanForSpeed).
+        // ordersKey: the queued orders it was written with, once read.
+        const entry = { controller, done: false, ready: false, promise: null, ordersKey: null };
+        readActionsState().then((actions) => {
+            if (entry.ordersKey === null) entry.ordersKey = plannedOrdersKey(actions);
+        }).catch(() => {});
+        entry.promise = prefetchTimelineJump({ days: spanForSpeed(realTimeRef.current.speed), signal: controller.signal })
             .then((result) => { entry.ready = Boolean(result?.prefetched); })
             .catch((prefetchError) => {
                 if (!controller.signal.aborted) {
@@ -4003,6 +4010,46 @@ const DateWidget = ({
         startPrefetch();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [latestTurnRecord?.id, realTime.on]);
+
+    // Orders given while the clock runs go into the period written ahead: when
+    // the queued orders change, it is written again from them, a few seconds
+    // after the last change so a run of orders costs one rewrite. At the
+    // period's end, a rewrite still running is waited for; if the clock is
+    // already waiting there, the period is simply written then, with them.
+    useEffect(() => {
+        if (!realTime.on) return undefined;
+        let timer = 0;
+        const rewrite = async () => {
+            timer = 0;
+            const entry = prefetchRef.current;
+            if (!realTimeRef.current.on || !entry) return;
+            logDebugEvent("turn", "Real time: the orders changed, so the period ahead is written again with them.");
+            await dropPrefetch();
+            // The period's end is under way: it writes the period itself, now
+            // with the new orders, and a second writer would race it.
+            if (realTimeBusyRef.current || !realTimeRef.current.on) return;
+            startPrefetch();
+        };
+        const onRuntimeUpdated = (event) => {
+            if (event?.detail?.url !== JSON_URLS.actions) return;
+            const entry = prefetchRef.current;
+            if (!entry || entry.ordersKey === null) return;
+            const key = plannedOrdersKey(normalizeActions(event.detail.value));
+            if (key === entry.ordersKey) {
+                // Changed back before the rewrite began: nothing to write again.
+                if (timer) window.clearTimeout(timer);
+                timer = 0;
+                return;
+            }
+            if (timer) window.clearTimeout(timer);
+            timer = window.setTimeout(() => { rewrite(); }, 6000);
+        };
+        window.addEventListener("oh:runtime-json-updated", onRuntimeUpdated);
+        return () => {
+            window.removeEventListener("oh:runtime-json-updated", onRuntimeUpdated);
+            if (timer) window.clearTimeout(timer);
+        };
+    }, [realTime.on, dropPrefetch, startPrefetch]);
 
     // Where the clock stands is kept on this device, a day at a time, so a
     // reload comes back to it (paused) rather than to the month's end.
@@ -4104,7 +4151,7 @@ const DateWidget = ({
                 setPrefetchState("");
                 if (!stillPlaying()) return;
                 setRealTimeStatus("writing");
-                const written = await runJumpRef.current(REAL_TIME_MONTH_DAYS, "jump");
+                const written = await runJumpRef.current(spanForSpeed(realTimeRef.current.speed), "jump");
                 // A failed or cancelled month stops the clock, with the
                 // Timeline panel's notice saying why.
                 if (!written) setRealTime((current) => ({ ...current, paused: true }));

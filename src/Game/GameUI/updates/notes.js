@@ -87,8 +87,8 @@ const NEW_UPDATES = [
             heading: "A month ahead",
             icon: "book",
             items: [
-              "While you watch one month, the next is already being written, so the clock waits less.",
-              "You can keep giving orders while the clock runs: they are carried out from the next month on.",
+              "While you watch one month, the next is already being written. The faster the clock runs, the longer the stretch written ahead, so the clock waits less.",
+              "Give orders while the clock runs: what is written ahead is written again with them, so they are carried out next month without pressing Act now.",
               "Find it in the Timeline panel, beside Auto-jump. The ordinary time skips are all still there.",
             ],
           },

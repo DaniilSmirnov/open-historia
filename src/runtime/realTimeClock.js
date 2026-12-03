@@ -25,12 +25,33 @@ export const REAL_TIME_MONTH_DAYS = 30;
 export const REAL_TIME_SPEEDS = Object.freeze([3000, 1500, 700, 300]);
 export const REAL_TIME_DEFAULT_SPEED = 1;
 
+// Days written ahead at a time, by the speed the clock runs at when the writing
+// starts. The model writes one period after another, never two at once (each
+// starts from the world the one before it left), so the only way to keep a
+// faster clock fed is to ask for a longer period per request: it plays longer
+// while the one after it is written.
+export const REAL_TIME_SPAN_DAYS = Object.freeze([30, 30, 60, 90]);
+
 // The speed index, kept inside the list.
 export const clampSpeed = (speed) => {
   const index = Math.trunc(Number(speed));
   if (!Number.isFinite(index)) return REAL_TIME_DEFAULT_SPEED;
   return Math.max(0, Math.min(REAL_TIME_SPEEDS.length - 1, index));
 };
+
+// How many days to write ahead at `speed`.
+export const spanForSpeed = (speed) => REAL_TIME_SPAN_DAYS[clampSpeed(speed)];
+
+// The player's queued orders, as one comparable string: the orders still
+// planned, by id, with what they say. A period written ahead read the orders
+// as they stood; when this changes, it is written again so the new orders are
+// in it. Settled orders, and the same orders in another order, change nothing.
+export const plannedOrdersKey = (actions) => JSON.stringify(
+  (Array.isArray(actions) ? actions : [])
+    .filter((action) => action && typeof action === "object" && (action.status ?? "planned") === "planned")
+    .map((action) => [String(action.id ?? ""), JSON.stringify(action)])
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)),
+);
 
 // Whole days a month runs, from its first date to its last; 0 when either is
 // not a game date or the month does not move the clock.
