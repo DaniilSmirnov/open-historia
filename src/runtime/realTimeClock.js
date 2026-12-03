@@ -77,6 +77,47 @@ export const liveDateOf = (fromDate, day) => {
   return addGameDays(fromDate, Math.floor(Math.max(0, Number(day) || 0))) || fromDate;
 };
 
+// The date each event counts as happening on: its own, or, when it has none
+// the calendar can place, the one before it's (the month's first date for the
+// first). Undated events go with what came before them.
+export const effectiveEventDates = (events, fromDate = "") => {
+  let last = isGameDate(fromDate) ? fromDate : "";
+  return (Array.isArray(events) ? events : []).map((event) => {
+    const date = String(event?.date ?? "").trim();
+    if (isGameDate(date)) last = date;
+    return last;
+  });
+};
+
+// A month's events in the order the clock meets them: by date, each undated
+// one kept behind the one before it, and same-day events in the order they
+// were written. The model does not always write a month in date order, and the
+// clock reveals a run from the first: one late event written early held back
+// every event after it until its own date.
+export const inDateOrder = (events, fromDate = "") => {
+  const list = Array.isArray(events) ? events : [];
+  const dates = effectiveEventDates(list, fromDate);
+  return list
+    .map((event, index) => ({ event, index, date: dates[index] }))
+    .sort((a, b) => {
+      if (a.date && b.date) {
+        const byDate = compareGameDates(a.date, b.date);
+        if (byDate) return byDate;
+      } else if (a.date !== b.date) {
+        return a.date ? 1 : -1;
+      }
+      return a.index - b.index;
+    })
+    .map(({ event }) => event);
+};
+
+// Whether the list is already in the order the clock meets it.
+export const isInDateOrder = (events, fromDate = "") => {
+  const list = Array.isArray(events) ? events : [];
+  const sorted = inDateOrder(list, fromDate);
+  return sorted.every((event, index) => event === list[index]);
+};
+
 // How many of a month's events, in the order the Events panel reveals them,
 // the clock has reached on `liveDate`: the run from the first one dated on or
 // before it. An event with no date the calendar can place goes with the one

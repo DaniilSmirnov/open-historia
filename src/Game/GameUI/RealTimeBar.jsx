@@ -4,24 +4,38 @@
 // which cuts the month where the clock stands so the player's orders come
 // before what follows, and the way out of real time. time.jsx owns the clock;
 // this only draws it and hands the presses back.
+//
+// One reading of the state at a glance: the play button shows what pressing
+// it does and is lit only while the clock stands (the thing to press), the
+// chosen speed is lit only while the clock runs, and the line under them says
+// "Running" or "Paused" in words, with a light that beats while it runs.
 import React from "react";
 import { REAL_TIME_SPEEDS } from "../../runtime/realTimeClock.js";
 
-// What the clock is waiting on, by the status time.jsx gives it.
+// What the clock is waiting on or writing, by the status time.jsx gives it.
 const REAL_TIME_STATUS_LABELS = {
-    writing: "Writing the month…",
-    waiting: "Waiting for the month ahead…",
-    applying: "Opening the month…",
-    cutting: "Stopping here…",
-    paused: "Paused",
-    ahead: "Next month: being written",
-    ready: "Next month: ready",
+    writing: "writing…",
+    waiting: "waiting for the AI…",
+    applying: "opening…",
+    cutting: "stopping…",
+    ahead: "next: writing",
+    ready: "next: ready",
 };
 
-const chip = (active) => ({
+const RUNNING = "#34d399";
+const STANDING = "#f59e0b";
+
+// i18n-ignore
+const REAL_TIME_BAR_CSS = `
+@keyframes oh-real-time-beat { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.oh-real-time-light.is-running { animation: oh-real-time-beat 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .oh-real-time-light.is-running { animation: none; } }
+`;
+
+const chip = ({ lit = false, outlined = false } = {}) => ({
     alignItems: "center",
-    background: active ? "var(--oh-ui-active, rgba(37,99,235,0.28))" : "transparent",
-    border: `1px solid ${active ? "var(--oh-ui-accent, rgba(96,165,250,0.6))" : "var(--oh-ui-line, rgba(255,255,255,0.14))"}`,
+    background: lit ? "var(--oh-ui-active, rgba(37,99,235,0.28))" : "transparent",
+    border: `1px solid ${lit || outlined ? "var(--oh-ui-accent, rgba(96,165,250,0.6))" : "var(--oh-ui-line, rgba(255,255,255,0.14))"}`,
     borderRadius: "8px",
     color: "white",
     cursor: "pointer",
@@ -35,6 +49,11 @@ const chip = (active) => ({
     padding: "0 0.4rem",
 });
 
+const speedLabel = (perDay) => {
+    const seconds = perDay / 1000;
+    return `${seconds} s a day`;
+};
+
 export const RealTimeBar = ({
     surfaceStyle,
     paused,
@@ -45,7 +64,9 @@ export const RealTimeBar = ({
     onSpeed,
     onAct,
     onStop,
-}) => (
+}) => {
+    const detail = REAL_TIME_STATUS_LABELS[status] ?? "";
+    return (
     <div
     role="toolbar"
     aria-label="Real time"
@@ -58,26 +79,34 @@ export const RealTimeBar = ({
         padding: "0.4rem 0.5rem",
     }}
     >
+    <style>{REAL_TIME_BAR_CSS}</style>
     <div style={{ alignItems: "center", display: "flex", gap: "0.3rem", justifyContent: "space-between", width: "100%" }}>
     <button
     type="button"
     className="oh-tap"
     aria-label={paused ? "Play" : "Pause"}
     title={paused ? "Play" : "Pause"}
-    style={{ ...chip(!paused), minWidth: "2.3rem" }}
+    style={{
+        ...chip(),
+        minWidth: "2.3rem",
+        ...(paused ? { background: "rgba(245,158,11,0.22)", border: `1px solid ${STANDING}` } : null),
+    }}
     onClick={onTogglePause}
     >
     {paused ? "▶" : "❚❚"}
     </button>
-    <div style={{ display: "flex", gap: "0.2rem" }}>
+    <div style={{ display: "flex", gap: "0.2rem", opacity: paused ? 0.6 : 1 }}>
     {REAL_TIME_SPEEDS.map((perDay, index) => (
         <button
         key={perDay}
         type="button"
         className="oh-tap"
         aria-pressed={speed === index}
-        title={`Speed ${index + 1}`}
-        style={chip(speed === index)}
+        aria-label={`Speed ${index + 1}`}
+        title={`Speed ${index + 1}: ${speedLabel(perDay)}`}
+        // Lit while it runs; only outlined while the clock stands, so a
+        // stopped clock never looks like it is going at that speed.
+        style={chip({ lit: speed === index && !paused, outlined: speed === index && paused })}
         onClick={() => onSpeed(index)}
         >
         {"›".repeat(index + 1)}
@@ -89,24 +118,34 @@ export const RealTimeBar = ({
     className="oh-tap"
     title="Leave real time"
     aria-label="Leave real time"
-    style={{ ...chip(false), color: "rgba(255,255,255,0.7)" }}
+    style={{ ...chip(), color: "rgba(255,255,255,0.7)" }}
     onClick={onStop}
     >
     {"×"}
     </button>
     </div>
     <div style={{ alignItems: "center", display: "flex", gap: "0.4rem", justifyContent: "space-between", width: "100%" }}>
-    <span style={{ color: "rgba(255,255,255,0.72)", fontSize: "0.74rem", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-    {REAL_TIME_STATUS_LABELS[status] ?? ""}
+    <span role="status" style={{ alignItems: "center", color: "rgba(255,255,255,0.72)", display: "flex", fontSize: "0.74rem", gap: "0.35rem", minWidth: 0 }}>
+    <span
+    aria-hidden="true"
+    className={`oh-real-time-light${paused ? "" : " is-running"}`}
+    style={{ background: paused ? STANDING : RUNNING, borderRadius: "50%", flexShrink: 0, height: "0.5rem", width: "0.5rem" }}
+    />
+    <span style={{ color: "white", flexShrink: 0, fontWeight: 700 }}>{paused ? "Paused" : "Running"}</span>
+    {detail ? (
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={detail}>
+        {`· ${detail}`}
+        </span>
+    ) : null}
     </span>
     <button
     type="button"
     className="oh-tap"
     disabled={!canAct}
-    title="Stop the month here and give your orders"
+    title={canAct ? "Stop the clock on this day and give your orders" : "Wait until the days ahead are open"}
     style={{
-        ...chip(false),
-        background: canAct ? "var(--oh-ui-accent-soft, rgba(245,158,11,0.18))" : "transparent",
+        ...chip(),
+        background: canAct ? "rgba(245,158,11,0.18)" : "transparent",
         border: `1px solid ${canAct ? "rgba(245,158,11,0.6)" : "var(--oh-ui-line, rgba(255,255,255,0.14))"}`,
         cursor: canAct ? "pointer" : "default",
         opacity: canAct ? 1 : 0.5,
@@ -117,6 +156,7 @@ export const RealTimeBar = ({
     </button>
     </div>
     </div>
-);
+    );
+};
 
 export default RealTimeBar;

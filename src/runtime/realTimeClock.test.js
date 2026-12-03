@@ -103,3 +103,19 @@ test("only a change to the orders still planned changes the orders' key", () => 
   assert.notEqual(plannedOrdersKey([a]), plannedOrdersKey([{ ...a, text: "Mobilise the reserve" }]));
   assert.equal(plannedOrdersKey(null), plannedOrdersKey([]));
 });
+
+test("a month is read in the order the clock meets it", async () => {
+  const { inDateOrder, isInDateOrder, effectiveEventDates } = await import("./realTimeClock.js");
+  const a = { id: "a", date: "1912-02-20" };
+  const b = { id: "b", date: "" };
+  const c = { id: "c", date: "1912-02-03" };
+  const d = { id: "d", date: "1912-02-03" };
+  assert.deepEqual(effectiveEventDates([a, b, c], "1912-02-01"), ["1912-02-20", "1912-02-20", "1912-02-03"]);
+  // The undated one stays behind the one before it; same-day ones keep their order.
+  assert.deepEqual(inDateOrder([a, b, c, d], "1912-02-01").map((e) => e.id), ["c", "d", "a", "b"]);
+  assert.equal(isInDateOrder([a, b, c, d], "1912-02-01"), false);
+  assert.equal(isInDateOrder([c, d, a, b], "1912-02-01"), true);
+  // One written early but dated late no longer holds the rest back.
+  assert.equal(eventsReachedBy(inDateOrder([a, c, d], "1912-02-01"), "1912-02-05"), 2);
+  assert.deepEqual(inDateOrder(null), []);
+});

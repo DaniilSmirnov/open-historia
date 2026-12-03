@@ -51,6 +51,7 @@ import {
 } from "../../runtime/socialFeed.js";
 import { useIsMobile } from "../../runtime/useIsMobile.js";
 import { useRuntimeState } from "../../runtime/useRuntimeState.js";
+import { postsReachedBy, useRealTimeNow } from "../../runtime/realTimeNow.js";
 import { useTurnRunning } from "./useTurnRunning.js";
 import { resolvePolityFlag } from "../../runtime/polityFlags.js";
 import { buildPolityIdentityIndex } from "../../runtime/polityIdentity.js";
@@ -461,7 +462,10 @@ const NEW_CHOICES = Object.freeze(["", ""]);
 
 const SocialPanel = ({ isOpen, onClose, onSeen }) => {
   const game = useRuntimeState("game", selectGame);
-  const feed = useRuntimeState("world", selectFeed);
+  // In real time, only what the clock has reached (runtime/realTimeNow.js).
+  const savedFeed = useRuntimeState("world", selectFeed);
+  const now = useRealTimeNow();
+  const feed = useMemo(() => postsReachedBy(savedFeed, now), [savedFeed, now]);
   const polities = useRuntimeState("world", selectPolities);
   const country = toCountryName(game.country) || game.country;
   const [author, role, leader] = useRuntimeState("world", accountOf(country), country).split("\u0000");
@@ -653,7 +657,7 @@ const SocialPanel = ({ isOpen, onClose, onSeen }) => {
         </>
       )}
       <div style={{ background: framed ? SCREEN : "transparent", borderRadius: framed ? "2.1rem" : 0, display: "flex", flex: 1, flexDirection: "column", minHeight: 0, minWidth: 0, overflow: "hidden" }}>
-        {framed && <StatusBar date={postDate(game.gameDate)} />}
+        {framed && <StatusBar date={postDate(now || game.gameDate)} />}
 
         {/* The app's header: the mark, the name, and put away. */}
         <div style={{ alignItems: "center", borderBottom: `1px solid ${LINE}`, display: "flex", flexShrink: 0, gap: "0.6rem", padding: framed ? "0.25rem 0.95rem 0.6rem" : isTouch ? "0.6rem 0.9rem 0.55rem" : "0.85rem 1.1rem 0.65rem" }}>
@@ -663,7 +667,7 @@ const SocialPanel = ({ isOpen, onClose, onSeen }) => {
             <div style={{ color: INK_FAINT, fontSize: "0.62rem", marginTop: "0.1rem" }}>What the world is saying</div>
           </div>
           {/* In the frame the day is on the status bar. */}
-          {!framed && <span style={{ color: INK_FAINT, fontSize: "0.68rem", marginLeft: "auto" }}>{postDate(game.gameDate)}</span>}
+          {!framed && <span style={{ color: INK_FAINT, fontSize: "0.68rem", marginLeft: "auto" }}>{postDate(now || game.gameDate)}</span>}
           {/* The pen: write a post (and put the box away again). */}
           <button
             type="button"
@@ -951,7 +955,10 @@ const activeGameId = () => {
 
 const Social = ({ hovered, isOpen, onToggle, setHovered }) => {
   const [hasOpened, setHasOpened] = useState(false);
-  const feed = useRuntimeState("world", selectFeed);
+  // In real time, only what the clock has reached (runtime/realTimeNow.js).
+  const savedFeed = useRuntimeState("world", selectFeed);
+  const now = useRealTimeNow();
+  const feed = useMemo(() => postsReachedBy(savedFeed, now), [savedFeed, now]);
   // Read from storage in an effect, never while rendering: the compiler would
   // keep the first render's answer.
   const [seen, setSeen] = useState(0);

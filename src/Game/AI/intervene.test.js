@@ -83,6 +83,18 @@ test("a stop keeps at least one event and never more than the round has", () => 
     assert.equal(none.closingDate, "2014-04-23", "the round stops on the clock's date");
 });
 
+test("real time's cut keeps every event dated by the clock, wherever the journal wrote it", () => {
+    const journal = {
+        events: [event("e-late", "2014-05-10", "Late"), event("e-early", "2014-04-25", "Early"), event("e-undated", "", "Undated")],
+        stopDate: "2014-05-21",
+    };
+    const cut = truncateTurn(journal, 0, { originDate: "2014-04-21", minimumDate: "2014-05-01", allowNone: true, throughDate: "2014-05-01" });
+    // The undated one goes with the one written before it.
+    assert.deepEqual(cut.kept.map((e) => e.id), ["e-early", "e-undated"]);
+    assert.deepEqual(cut.dropped.map((e) => e.id), ["e-late"]);
+    assert.equal(cut.closingDate, "2014-05-01");
+});
+
 test("the outreach and the summary ride along; the mode is the turn's", () => {
     const { result } = truncateTurn(turn(), 1, {});
     assert.equal(result.outreach.length, 1);

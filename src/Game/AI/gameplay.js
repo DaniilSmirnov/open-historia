@@ -9092,7 +9092,7 @@ export const interveneAfterEvent = async (keptCount, { atDate = "" } = {}) => {
       ? normalizeGameDate(cutDate)
       : dayAfterOrigin;
     // Real time cuts on its clock's date, which may come before the first event.
-    const { result: truncated, kept, dropped, closingDate } = truncateTurn(journal, keptCount, { originDate, minimumDate, allowNone: Boolean(cutDate) });
+    const { result: truncated, kept, dropped, closingDate } = truncateTurn(journal, keptCount, { originDate, minimumDate, allowNone: Boolean(cutDate), throughDate: cutDate });
     if (!dropped.length) return null;
 
     // Back to the moment before the turn, then forward again with only what the

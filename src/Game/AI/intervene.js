@@ -13,10 +13,12 @@
 // every check that would ask a model switched off — the events were checked
 // when they were made.
 //
-// Imports only the game-date rules (runtime/gameDates.js, itself import-free):
+// Imports only the game-date rules (runtime/gameDates.js, itself import-free,
+// and the clock's date order in runtime/realTimeClock.js, which imports only them):
 // the rules on the journal, tested on their own.
 
 import { compareGameDates, isGameDate } from "../../runtime/gameDates.js";
+import { effectiveEventDates } from "../../runtime/realTimeClock.js";
 
 const asArray = (value) => (Array.isArray(value) ? value : []);
 const asText = (value) => String(value ?? "").trim();
@@ -109,11 +111,24 @@ export const closingDateAfterIntervene = ({ keptEvents = [], originDate = "", mi
 // as the result a turn is applied from. `dropped` is what never happened, for
 // the receipt and the log. At least one event is kept, unless `allowNone`:
 // real time may cut a month before its first event, on the clock's date.
-export const truncateTurn = (journal, keptCount, { originDate = "", minimumDate = "", allowNone = false } = {}) => {
+//
+// With `throughDate` (real time's cut, on the clock's date) what is kept is
+// every event dated on or before it, wherever it stands in the journal: the
+// clock reveals by date, and the model does not always write in date order.
+export const truncateTurn = (journal, keptCount, { originDate = "", minimumDate = "", allowNone = false, throughDate = "" } = {}) => {
     const events = asArray(journal?.events);
-    const count = Math.max(allowNone ? 0 : 1, Math.min(events.length, Math.round(Number(keptCount) || 0)));
-    const kept = events.slice(0, count);
-    const dropped = events.slice(count);
+    let kept;
+    let dropped;
+    if (isGameDate(asText(throughDate))) {
+        const dates = effectiveEventDates(events, originDate);
+        const reached = (index) => !dates[index] || compareGameDates(dates[index], asText(throughDate)) <= 0;
+        kept = events.filter((_, index) => reached(index));
+        dropped = events.filter((_, index) => !reached(index));
+    } else {
+        const count = Math.max(allowNone ? 0 : 1, Math.min(events.length, Math.round(Number(keptCount) || 0)));
+        kept = events.slice(0, count);
+        dropped = events.slice(count);
+    }
     const journalIds = events.map((event) => asText(event?.id));
     const keptIds = new Set(kept.map((event) => asText(event?.id)).filter(Boolean));
     const keepUpdates = (updates) => asArray(updates).filter((update) => referencesKept(update, journalIds, keptIds));
