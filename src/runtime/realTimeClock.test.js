@@ -1,0 +1,82 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  REAL_TIME_SPEEDS,
+  advanceDay,
+  clampSpeed,
+  eventsReachedBy,
+  liveDateOf,
+  monthLength,
+  monthPlayed,
+} from "./realTimeClock.js";
+
+test("a month's length is its whole days, and nothing for a date the calendar cannot place", () => {
+  assert.equal(monthLength("1939-09-01", "1939-10-01"), 30);
+  assert.equal(monthLength("1939-09-01", "1939-09-01"), 0);
+  assert.equal(monthLength("Third Age 3019", "1939-10-01"), 0);
+  // BC counts forwards like any other year.
+  assert.equal(monthLength("-0218-03-01", "-0218-03-31"), 30);
+});
+
+test("the clock moves a day per the speed's milliseconds and stops at the month's end", () => {
+  assert.equal(advanceDay(0, REAL_TIME_SPEEDS[0], 0, 30), 1);
+  assert.equal(advanceDay(0, REAL_TIME_SPEEDS[3] / 2, 3, 30), 0.5);
+  assert.equal(advanceDay(29.5, 60000, 3, 30), 30);
+  assert.equal(advanceDay(5, -100, 1, 30), 5);
+});
+
+test("a speed outside the list is brought inside it", () => {
+  assert.equal(clampSpeed(-3), 0);
+  assert.equal(clampSpeed(99), REAL_TIME_SPEEDS.length - 1);
+  assert.equal(clampSpeed("2"), 2);
+  assert.equal(clampSpeed("fast"), 1);
+});
+
+test("the date shown is the whole day the clock has reached", () => {
+  assert.equal(liveDateOf("1939-09-01", 0), "1939-09-01");
+  assert.equal(liveDateOf("1939-09-01", 2.9), "1939-09-03");
+  assert.equal(liveDateOf("1939-09-28", 5), "1939-10-03");
+  assert.equal(liveDateOf("-0218-12-30", 3), "-0217-01-02");
+  assert.equal(liveDateOf("not a date", 3), "");
+});
+
+test("events are reached in reveal order, up to the first one still to come", () => {
+  const events = [
+    { date: "1939-09-01" },
+    { date: "1939-09-03" },
+    { date: "" },
+    { date: "1939-09-17" },
+    { date: "1939-09-10" },
+  ];
+  assert.equal(eventsReachedBy(events, "1939-08-31"), 0);
+  assert.equal(eventsReachedBy(events, "1939-09-01"), 1);
+  // The undated one goes with the one before it.
+  assert.equal(eventsReachedBy(events, "1939-09-05"), 3);
+  // One out of order waits for the one before it.
+  assert.equal(eventsReachedBy(events, "1939-09-12"), 3);
+  assert.equal(eventsReachedBy(events, "1939-09-30"), 5);
+  assert.equal(eventsReachedBy(null, "1939-09-30"), 0);
+  assert.equal(eventsReachedBy(events, ""), 0);
+});
+
+test("a month is played once the clock reaches its length", () => {
+  assert.equal(monthPlayed(29.9, 30), false);
+  assert.equal(monthPlayed(30, 30), true);
+  assert.equal(monthPlayed(0, 0), true);
+});
+
+test("the clock is kept for its month and given back only for that month", async () => {
+  const { saveRealTimeClock, savedRealTimeClock, forgetRealTimeClock } = await import("./realTimeClock.js");
+  const items = new Map();
+  const storage = { getItem: (key) => items.get(key) ?? null, setItem: (key, value) => items.set(key, value), removeItem: (key) => items.delete(key) };
+  saveRealTimeClock({ recordId: "1939-10-01-r4-e9-0", day: 12.4, speed: 9 }, storage);
+  assert.deepEqual(savedRealTimeClock("1939-10-01-r4-e9-0", storage), { recordId: "1939-10-01-r4-e9-0", day: 12.4, speed: REAL_TIME_SPEEDS.length - 1 });
+  assert.equal(savedRealTimeClock("1939-11-01-r5-e12-0", storage), null);
+  forgetRealTimeClock(storage);
+  assert.equal(savedRealTimeClock("1939-10-01-r4-e9-0", storage), null);
+  // Storage that throws keeps nothing and breaks nothing.
+  const refusing = { getItem: () => { throw new Error("no"); }, setItem: () => { throw new Error("no"); }, removeItem: () => { throw new Error("no"); } };
+  saveRealTimeClock({ recordId: "x", day: 1, speed: 1 }, refusing);
+  assert.equal(savedRealTimeClock("x", refusing), null);
+  forgetRealTimeClock(refusing);
+});

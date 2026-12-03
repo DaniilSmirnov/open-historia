@@ -54,6 +54,50 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // "а что нам стоит сделать режим RTS в игре?" … "а что если мы будем заранее генерировать события на месяц,
+    // а потом их применять?" (the fork's owner, 2026-12-03): real time (runtime/realTimeClock.js), a month
+    // written ahead and played day by day, cut where the player acts (AI/intervene.js).
+    id: "2026-12-real-time",
+    kind: "major",
+    date: "2026-12-03",
+    banners: [
+      {
+        theme: "realTime",
+        title: "Real Time",
+        subtitle: "The world no longer waits for your turn",
+        lead: "A new way to play: press Real time and the days run on their own. The AI writes a month ahead, and you watch it happen day by day, the map changing as each event arrives.",
+        sections: [
+          {
+            heading: "The clock",
+            icon: "clock",
+            items: [
+              "Pause and play whenever you like, at four speeds, from three seconds a day down to a third of a second.",
+              "Each event appears on its own date, and the map follows it: borders, armies and fronts move as the days pass.",
+            ],
+          },
+          {
+            heading: "Act now",
+            icon: "flag",
+            items: [
+              "When something needs an answer, press Act now: the month stops on that day, and what was still to come never happens.",
+              "Give your orders, write to other leaders, then press play: the next month is written with your decisions in it.",
+            ],
+          },
+          {
+            heading: "A month ahead",
+            icon: "book",
+            items: [
+              "While you watch one month, the next is already being written, so the clock waits less.",
+              "You can keep giving orders while the clock runs: they are carried out from the next month on.",
+              "Find it in the Timeline panel, beside Auto-jump. The ordinary time skips are all still there.",
+            ],
+          },
+        ],
+        button: "Start the clock",
+      },
+    ],
+  },
+  {
     // "I love EU4 and HOI3 and want the map to look like that" (the fork's owner, 2026-11-30):
     // the Strategy basemap (Map/strategyMap.js), painted from open elevation tiles.
     id: "2026-12-strategy-map",

@@ -22,6 +22,7 @@ import { ASSEMBLY_CHROME } from "./assemblyChrome.js";
 import { CHRONICLE_CHROME } from "./chronicleChrome.js";
 import { ESPIONAGE_2_CHROME } from "./espionage2Chrome.js";
 import { MUSIC_CHROME } from "./musicChrome.js";
+import { REAL_TIME_CHROME } from "./realTimeChrome.js";
 import { ROSTRA_CHROME } from "./rostraChrome.js";
 import { SEASONS_CHROME } from "./seasonsChrome.js";
 import { STRATEGY_MAP_CHROME } from "./strategyMapChrome.js";
@@ -30,6 +31,7 @@ import { THEMES_CHROME } from "./themesChrome.js";
 import { WARS_AND_FRONTS_2_CHROME } from "./warsAndFronts2Chrome.js";
 
 export const THEMES = Object.freeze({
+  realTime: { Page: lazy(() => import("./RealTime.jsx")), chrome: REAL_TIME_CHROME },
   strategyMap: { Page: lazy(() => import("./StrategyMap.jsx")), chrome: STRATEGY_MAP_CHROME },
   assembly: { Page: lazy(() => import("./Assembly.jsx")), chrome: ASSEMBLY_CHROME },
   aiOverhaul: { Page: lazy(() => import("./AiOverhaul.jsx")), chrome: AI_OVERHAUL_CHROME },

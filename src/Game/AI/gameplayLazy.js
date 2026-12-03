@@ -43,6 +43,10 @@ export const heldSkipToRerun = async (...args) => (await gameplay()).heldSkipToR
 export const applyParkedTurn = async (...args) => (await gameplay()).applyParkedTurn(...args);
 export const loadParkedTurn = async (...args) => (await gameplay()).loadParkedTurn(...args);
 export const discardKeptTurn = async (...args) => (await gameplay()).discardKeptTurn(...args);
+// Real time: the next month written while the one before it plays, kept unwritten until the clock reaches it.
+export const prefetchTimelineJump = async (...args) => (await gameplay()).prefetchTimelineJump(...args);
+export const applyPrefetchedTurn = async (...args) => (await gameplay()).applyPrefetchedTurn(...args);
+export const discardPrefetchedTurn = async (...args) => (await gameplay()).discardPrefetchedTurn(...args);
 // The only production entry point for a fresh game's backstory. The "Pre-game
 // history" switch is read inside it, after the scenario's own record: off stops
 // the request to the model, never a pre-history the scenario keeps.
