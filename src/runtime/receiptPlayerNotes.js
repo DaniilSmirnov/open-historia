@@ -127,6 +127,7 @@ export const RECEIPT_PLAYER_TEXTS = Object.freeze({
   gmWarChangeLeftOut: "A change to the war between {{a}} and {{b}} was left out: it does not fit that war as it stands.",
   gmSubordinationLeftOut: "The change between {{overlord}} and {{puppet}} was left out: it cannot be made as the two countries stand now.",
   gmSubordinationMissing: "The puppet, protectorate or client state the request asked for is not in this preview: ask for it again on its own.",
+  gmStatsCountryLeftOut: "A change to the figures of {{name}} was left out: it is not a country in this world.",
   gmStorylineCountryLeftOut: "{{name}} was left out of the storyline \"{{title}}\": it is not a country in this world.",
 });
 
