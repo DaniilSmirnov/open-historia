@@ -15,6 +15,7 @@ import {
     JSON_URLS,
 } from "../../runtime/assets.js";
 import { undoableTurns } from "../../runtime/turnCommit.js";
+import { setRealTimeNow } from "../../runtime/realTimeNow.js";
 import { applyParkedTurn, applyPrefetchedTurn, canInterveneInLastTurn, discardPrefetchedTurn, prefetchTimelineJump, declineInteractiveOffer, discardKeptTurn, heldSkipToRerun, interveneAfterEvent, loadParkedTurn, maybeGeneratePregameHistory, maybeOpenScenarioFronts, retryHeldPlayerEvents, retryPendingJumpSegment, retryPendingProjectsJump, retryPendingChecksJump, rollBackToSnapshot, simulateAutoJump, simulateTimelineJump } from "../AI/gameplayLazy.js";
 import { HELD_TURN, PARKED_TURN_STALE_NOTE, discardHeldTurn, discardParkedTurn, getHeldTurn, getParkedTurn, isResponseBodyNote } from "../AI/simulationStatus.js";
 import { checksHeldError } from "../AI/turnChecks.js";
@@ -70,7 +71,7 @@ import { useRuntimeState } from "../../runtime/useRuntimeState.js";
 import { MAP_SETTING_KEYS, getMapSettingDefaultOn, useMapSetting, useMapSettingValue, useMotionSetting } from "../../runtime/mapSettings.js";
 import { formatGameDateReadable, isGameDate, normalizeGameDate } from "../../runtime/gameDates.js";
 import { jumpDayStep, jumpTargetDate } from "../../runtime/jumpDates.js";
-import { REAL_TIME_DEFAULT_SPEED, advanceDay, clampSpeed, eventsReachedBy, forgetRealTimeClock, liveDateOf, monthLength, monthPlayed, plannedOrdersKey, saveRealTimeClock, savedRealTimeClock, spanForSpeed } from "../../runtime/realTimeClock.js";
+import { REAL_TIME_DEFAULT_SPEED, advanceDay, clampSpeed, eventsReachedBy, forgetRealTimeClock, liveDateOf, inDateOrder, isInDateOrder, monthLength, monthPlayed, plannedOrdersKey, saveRealTimeClock, savedRealTimeClock, spanForSpeed } from "../../runtime/realTimeClock.js";
 import { RealTimeBar } from "./RealTimeBar.jsx";
 import {
     MAP_CHANGE_KIND_LABELS,
@@ -3364,14 +3365,19 @@ const DateWidget = ({
     // is built only while the player has turned back to it (below).
     const latestTurnRecord = useMemo(() => {
         const rawHistory = worldState?.simulationHistory ?? [];
-        return buildTurnRecord({
+        const record = buildTurnRecord({
             entry: rawHistory[0],
             index: 0,
             history: rawHistory,
             eventLookup,
             game: gameData,
         });
-    }, [eventLookup, gameData, worldState]);
+        // Real time reveals a run from the month's first event, so the month is
+        // read in the order the clock meets it (runtime/realTimeClock.js): one
+        // event written early but dated late held back all after it.
+        if (!realTime.on || !record || isInDateOrder(record.events, record.fromDate)) return record;
+        return { ...record, events: inDateOrder(record.events, record.fromDate) };
+    }, [eventLookup, gameData, worldState, realTime.on]);
     // Real time's clock on the newest month: how long it runs, the date it
     // reads, and whether it has played it all (runtime/realTimeClock.js).
     const realTimeLength = monthLength(latestTurnRecord?.fromDate, latestTurnRecord?.toDate);
@@ -3995,7 +4001,7 @@ const DateWidget = ({
 
     // A new month on the record while real time runs: the clock starts it from
     // its first day and the month after it starts being written. One a cut
-    // left is already played, and the next is written once the player plays on.
+    // left is already played, and the next is written from it at once.
     useEffect(() => {
         if (!realTime.on || !latestTurnRecord?.id) return;
         if (realTimeRecordRef.current === latestTurnRecord.id) return;
@@ -4003,6 +4009,10 @@ const DateWidget = ({
         if (realTimeCutRef.current) {
             realTimeCutRef.current = false;
             setRealTimeClock({ recordId: latestTurnRecord.id, day: monthLength(latestTurnRecord.fromDate, latestTurnRecord.toDate) });
+            // The next period starts being written at once, from the cut, not
+            // when play is pressed: orders given meanwhile rewrite it (below),
+            // so play opens it with them instead of waiting minutes for it.
+            startPrefetch();
             return;
         }
         setRealTimeClock({ recordId: latestTurnRecord.id, day: 0 });
@@ -4010,6 +4020,13 @@ const DateWidget = ({
         startPrefetch();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [latestTurnRecord?.id, realTime.on]);
+
+    // The clock's date for the panels beside the map (Rostra): nothing after it
+    // shows while a month plays. Cleared once it is played, or real time ends.
+    useEffect(() => {
+        setRealTimeNow(realTimeStaging ? realTimeDate : "");
+    }, [realTimeStaging, realTimeDate]);
+    useEffect(() => () => setRealTimeNow(""), []);
 
     // Orders given while the clock runs go into the period written ahead: when
     // the queued orders change, it is written again from them, a few seconds
@@ -4078,7 +4095,8 @@ const DateWidget = ({
             ? (latestTurnRecord.events?.length ?? 0)
             : eventsReachedBy(latestTurnRecord.events ?? [], liveDateOf(latestTurnRecord.fromDate, day)));
         setRealTime({ on: true, paused: true, speed: kept.speed });
-        if (!monthPlayed(day, length)) startPrefetch();
+        // Played to its end or not, the period after it is written meanwhile.
+        startPrefetch();
         logDebugEvent("turn", "Real time resumed where its clock stood, paused.", { day });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [latestTurnRecord?.id]);
@@ -4209,8 +4227,9 @@ const DateWidget = ({
         }
     };
 
-    const realTimeBarStatus = realTimeStatus
-        || (realTime.paused ? "paused" : prefetchState);
+    // Whether the clock runs is the bar's own line (paused); this is what it is
+    // waiting on or writing meanwhile.
+    const realTimeBarStatus = realTimeStatus || prefetchState;
 
     // Never leave a stale override behind when this widget unmounts.
     useEffect(
