@@ -18864,21 +18864,39 @@ const gmPatchHasContent = (patch) => {
   });
 };
 
-const validateGameMasterStatPatches = (patches, world, events) => {
-  const normalizedWorld = normalizeWorldState(world);
-  const eventCount = normalizeArray(events).length;
+const resolveGameMasterStatCountry = (requested, normalizedWorld) => {
+  const resolution = resolvePolityIdentity(requested, normalizedWorld, {
+    allowUnknown: false,
+    requireActive: false,
+    allowCoreMatch: true,
+    allowStockBase: true,
+    allowMapRefs: false,
+  });
+  return normalizeString(resolution?.resolved);
+};
 
-  for (let index = 0; index < normalizeArray(patches).length; index += 1) {
+// A Stats patch for a country this world does not have goes back to the model
+// while it can answer again. On its last answer (`dropUnresolved`) that one
+// patch is left out, and the administrator told so, instead of the whole
+// transaction failing for it.
+const validateGameMasterStatPatches = (candidate, world, { dropUnresolved = false, note = () => {} } = {}) => {
+  const normalizedWorld = normalizeWorldState(world);
+  const eventCount = normalizeArray(candidate?.events).length;
+
+  if (dropUnresolved && Array.isArray(candidate?.countryStatPatches)) {
+    candidate.countryStatPatches = candidate.countryStatPatches.filter((entry) => {
+      const requested = normalizeString(entry?.country);
+      if (resolveGameMasterStatCountry(requested, normalizedWorld)) return true;
+      note(receiptPlayerNote("gmStatsCountryLeftOut", { name: requested || "?" }));
+      return false;
+    });
+  }
+  const patches = normalizeArray(candidate?.countryStatPatches);
+
+  for (let index = 0; index < patches.length; index += 1) {
     const entry = patches[index];
     const requested = normalizeString(entry?.country);
-    const resolution = resolvePolityIdentity(requested, normalizedWorld, {
-      allowUnknown: false,
-      requireActive: false,
-      allowCoreMatch: true,
-      allowStockBase: true,
-      allowMapRefs: false,
-    });
-    const canonical = normalizeString(resolution?.resolved);
+    const canonical = resolveGameMasterStatCountry(requested, normalizedWorld);
     if (!canonical) {
       return `$.countryStatPatches[${index}].country could not resolve existing polity "${requested}".`;
     }
@@ -18916,16 +18934,10 @@ const validateGameMasterStatPatches = (patches, world, events) => {
 const normalizeGameMasterStatPatches = (patches, world) => {
   const normalizedWorld = normalizeWorldState(world);
   return normalizeArray(patches).map((entry) => {
-    const resolution = resolvePolityIdentity(entry?.country, normalizedWorld, {
-      allowUnknown: false,
-      requireActive: false,
-      allowCoreMatch: true,
-      allowStockBase: true,
-      allowMapRefs: false,
-    });
+    const canonical = resolveGameMasterStatCountry(normalizeString(entry?.country), normalizedWorld);
     return {
       ...entry,
-      country: normalizeString(resolution?.resolved) || normalizeString(entry?.country),
+      country: canonical || normalizeString(entry?.country),
       eventIndexes: normalizeArray(entry?.eventIndexes)
         .map(Number)
         .filter((value) => Number.isInteger(value) && value >= 0),
@@ -19383,7 +19395,10 @@ const validateGameMasterPreviewPayload = async (candidate, {
   });
   if (worldChangeError) return worldChangeError;
 
-  const statError = validateGameMasterStatPatches(candidate.countryStatPatches, world, candidate.events);
+  const statError = validateGameMasterStatPatches(candidate, world, {
+    dropUnresolved: finalAttempt && !approved,
+    note,
+  });
   if (statError) return statError;
 
   const ledgerEvents = (list) => normalizeArray(list)

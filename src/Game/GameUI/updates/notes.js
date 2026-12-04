@@ -54,6 +54,24 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // "Failed: GM transaction is no longer valid: $.countryStatPatches[0].country could not resolve existing polity"
+    // (the fork's owner, 2026-12-04): a polity keyed in Cyrillic folded to an empty identity (runtime/polityIdentity.js,
+    // ownerNames.js), so the Stats patch the preview stored under its own key failed at Apply.
+    id: "2026-12-non-latin-country-names",
+    kind: "minor",
+    date: "2026-12-04",
+    banners: [
+      {
+        title: "Countries named in any alphabet",
+        items: [
+          "Countries whose names are written in Cyrillic, Greek or another non-Latin alphabet are now always recognised by the game.",
+          "Game Master changes to such a country's figures are no longer refused when you press Apply.",
+          "If the Game Master names a country that is not in this world, only that change is left out of its preview, and it tells you which, instead of the whole request failing.",
+        ],
+      },
+    ],
+  },
+  {
     // "а что нам стоит сделать режим RTS в игре?" … "а что если мы будем заранее генерировать события на месяц,
     // а потом их применять?" (the fork's owner, 2026-12-03): real time (runtime/realTimeClock.js), a month
     // written ahead and played day by day, cut where the player acts (AI/intervene.js).

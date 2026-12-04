@@ -43,7 +43,10 @@ const foldIdentityText = (value) =>
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[’']/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
+    // Letters of every script, not only Latin: a polity named in Cyrillic,
+    // Greek or Arabic folded to nothing, could not be looked up by its own key,
+    // and every such name collided with every other.
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 

@@ -53,7 +53,9 @@ export const ownerIdentityKey = (value) =>
   String(value ?? "")
     .normalize("NFD")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "");
+    // Letters of every script (a Cyrillic name must not fold to nothing); the
+    // accents NFD split off are marks, not letters, and go with the separators.
+    .replace(/[^\p{L}\p{N}]+/gu, "");
 
 // Every real country's name is an identity of its own and can never be redirected
 // to some other polity — the guard that stops a scenario whose polity happens to
