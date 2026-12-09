@@ -54,6 +54,23 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // A country's figures moved only when a story named a new one, so they stood still for years (the fork's owner,
+    // 2026-12-09).
+    id: "2026-12-figures-move-with-time",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Countries grow with time",
+        items: [
+          "Every time skip now carries each country's economy forward at its own growth rate, so GDP rises or falls month by month.",
+          "Populations grow naturally in peacetime; at war, they change only by the war's losses.",
+          "When a story gives a country new figures, those figures are kept as written.",
+        ],
+      },
+    ],
+  },
+  {
     // The game could not be lost: a beaten player is now made to capitulate, and a country with no land has fallen
     // (Game/AI/capitulation.js, GameUI/defeatScreen.jsx).
     id: "2026-12-capitulation-defeat",
