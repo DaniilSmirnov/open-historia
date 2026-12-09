@@ -254,6 +254,17 @@ export const normalizeDifficulty = (value) => {
   return DIFFICULTY_LEVELS.some((level) => level.id === id) ? id : DEFAULT_DIFFICULTY;
 };
 
+// How many times a game may take a turn back, in all, by difficulty. The AI's
+// answers are random, so unlimited Undo lets a turn be re-rolled until it goes
+// the player's way. Infinity means no limit (the default for every level not
+// listed). The count is kept in the game as `undosUsed`.
+const UNDO_LIMITS = { hard: 6, "very-hard": 3, impossible: 1 };
+
+export const undoLimitFor = (difficulty) => UNDO_LIMITS[normalizeDifficulty(difficulty)] ?? Infinity;
+
+export const undosLeft = (difficulty, used = 0) =>
+  Math.max(0, undoLimitFor(difficulty) - Math.max(0, Number(used) || 0));
+
 export const difficultyMeta = (value) =>
   DIFFICULTY_LEVELS.find((level) => level.id === normalizeDifficulty(value)) ||
   DIFFICULTY_LEVELS[2];

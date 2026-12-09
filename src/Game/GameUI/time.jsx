@@ -15,6 +15,7 @@ import {
     JSON_URLS,
 } from "../../runtime/assets.js";
 import { undoableTurns } from "../../runtime/turnCommit.js";
+import { undosLeft } from "../../runtime/difficulty.js";
 import { setRealTimeNow } from "../../runtime/realTimeNow.js";
 import { applyParkedTurn, applyPrefetchedTurn, canInterveneInLastTurn, discardPrefetchedTurn, prefetchTimelineJump, declineInteractiveOffer, discardKeptTurn, heldSkipToRerun, interveneAfterEvent, loadParkedTurn, maybeGeneratePregameHistory, maybeOpenScenarioFronts, retryHeldPlayerEvents, retryPendingJumpSegment, retryPendingProjectsJump, retryPendingChecksJump, rollBackToSnapshot, simulateAutoJump, simulateTimelineJump } from "../AI/gameplayLazy.js";
 import { HELD_TURN, PARKED_TURN_STALE_NOTE, discardHeldTurn, discardParkedTurn, getHeldTurn, getParkedTurn, isResponseBodyNote } from "../AI/simulationStatus.js";
@@ -2652,8 +2653,10 @@ const DateWidget = ({
     // (runtime/turnCommit.js): past a turn that saved none, an Undo would take
     // back more than one turn, and the engine refuses it. Re-read whenever the
     // round changes — after a jump or undo — and when a restore point is saved.
+    const undosAllowed = undosLeft(gameData?.difficulty, gameData?.undosUsed);
     const loadRollbackSnapshotCount = async () => undoableTurns(await loadRollbackSnapshotIndex(), { round: gameData?.round || 1 });
-    const [undoCount, setUndoCount] = useRestorePointReading(loadRollbackSnapshotCount, 0, [gameData?.round]);
+    const [restorableCount, setUndoCount] = useRestorePointReading(loadRollbackSnapshotCount, 0, [gameData?.round]);
+    const undoCount = Math.min(restorableCount, undosAllowed);
     const openPanel = typeof onSetPanel === "function" ? activePanel : localOpenPanel;
     const isMobile = useIsMobile();
     // Wherever the « » are finger-sized (a touch screen, a phone either way
@@ -3280,7 +3283,7 @@ const DateWidget = ({
 
         logDebugEvent("turn", "Undoing the last turn.", { round: gameData?.round ?? 0, undoCount });
         try {
-            const result = await rollBackToSnapshot(0);
+            const result = await rollBackToSnapshot(0, { counted: true });
             if (result) {
                 logDebugEvent("turn", `Undo complete — back to ${result.bundle.game?.gameDate || "unknown"}.`, {
                     round: result.bundle.game?.round ?? 0,

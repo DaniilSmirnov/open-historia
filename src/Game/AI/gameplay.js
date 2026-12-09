@@ -487,7 +487,7 @@ import {
   normalizeCustomStatValues,
   statSheetKeys,
 } from "../../runtime/statsSheet.js";
-import { difficultyDirective, difficultyScopeForTask, taskReadsDifficultyDirective } from "../../runtime/difficulty.js";
+import { difficultyDirective, difficultyScopeForTask, taskReadsDifficultyDirective, undosLeft } from "../../runtime/difficulty.js";
 import { MAP_SETTING_KEYS, getMapSetting, getMapSettingDefaultOn } from "../../runtime/mapSettings.js";
 import { AI_FIRST_BYTE_TIMEOUT_MS, AI_IDLE_TIMEOUT_MS, createIdleDeadline, runWithIdleDeadline } from "./idleDeadline.js";
 import { REPAIR_STOP_TIME_BUDGET, runBoundedRepairCall } from "./repairCall.js";
@@ -8963,11 +8963,16 @@ export const loadRollbackSnapshots = async () => {
 // turn in between that saved none would otherwise be taken back with it, and a
 // restore point filed into the wrong save would write another campaign over
 // this one.
-export const rollBackToSnapshot = async (index = 0) => {
+export const rollBackToSnapshot = async (index = 0, { counted = false } = {}) => {
   beginSimulation();
   try {
     const campaignId = activeCampaignId();
     const game = await readJson(JSON_URLS.game, { force: true });
+    // A player's Undo is limited on the hard levels (runtime/difficulty.js);
+    // the count survives the restore, which brings back the older game file.
+    if (counted && undosLeft(game?.difficulty, game?.undosUsed) <= 0) {
+      throw new Error("No undos are left in this game at this difficulty.");
+    }
     const snapshots = restorePointsFor(await loadRollbackSnapshots(), { round: game?.round || 1 });
     const snap = snapshots[index];
     if (!snap) return null;
@@ -8986,7 +8991,7 @@ export const rollBackToSnapshot = async (index = 0) => {
     // turn. A restore must never expose restored history with pre-rollback
     // world/actions if one underlying desktop file replacement is interrupted.
     await writeCanonicalTurnState({
-      game: s.game ?? {},
+      game: counted ? { ...(s.game ?? {}), undosUsed: (Number(game?.undosUsed) || 0) + 1 } : (s.game ?? {}),
       world: worldToRestore,
       events: s.events ?? [],
       actions: s.actions ?? [],

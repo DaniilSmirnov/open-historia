@@ -54,6 +54,21 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // Undo was unlimited, so a turn could be re-rolled until it went well.
+    id: "2026-12-limited-undo",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Undo is limited on the hard levels",
+        items: [
+          "On Hard you can take a turn back 6 times in a game, on Very Hard 3 times, and on Impossible once.",
+          "The other levels keep unlimited Undo.",
+        ],
+      },
+    ],
+  },
+  {
     // An enemy leader could be talked in the chat into any peace, even annexing or puppeting itself.
     id: "2026-12-peace-within-the-war",
     kind: "minor",

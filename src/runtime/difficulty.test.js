@@ -331,3 +331,14 @@ test("what the player reads where a level is chosen says what the level does", (
   assert.equal(cheats.includes("without anti-player bias"), false);
   assert.equal(cheats.includes("a world that conspires against you"), false);
 });
+
+test("undo is limited on the hard levels and unlimited elsewhere", async () => {
+  const { undoLimitFor, undosLeft } = await import("./difficulty.js");
+  assert.equal(undoLimitFor("medium"), Infinity);
+  assert.equal(undoLimitFor(undefined), Infinity);
+  assert.equal(undoLimitFor("hard"), 6);
+  assert.equal(undoLimitFor("impossible"), 1);
+  assert.equal(undosLeft("very-hard", 2), 1);
+  assert.equal(undosLeft("impossible", 5), 0);
+  assert.equal(undosLeft("easy", 99), Infinity);
+});
