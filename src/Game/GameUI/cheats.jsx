@@ -150,7 +150,7 @@ const TOOLS = [
     { id: "reminders", title: "Simulation Reminders", subtitle: "Standing facts every AI in the game is told until you withdraw them — and what the next skip will hear", icon: "❖" },
     { id: "roll-back-turn", title: "Roll Back Turn", subtitle: "Restore the game to the start of an earlier turn", icon: "↶" },
     { id: "your-country", title: "Play As Country", subtitle: "Change which country you're currently controlling", icon: "♛" },
-    { id: "difficulty", title: "Difficulty", subtitle: "Decide how things tend to go for you", icon: "◈" },
+    { id: "difficulty", title: "Difficulty", subtitle: "Decide how strong your rivals are", icon: "◈" },
     { id: "annex-country", title: "Annex Country", subtitle: "Transfer an entire country's mapped territory", icon: "⇢" },
     { id: "annex-regions", title: "Annex Regions", subtitle: "Transfer individual map regions to another country", icon: "⌖" },
     { id: "edit-country", title: "Country Editor", subtitle: "Edit a country's identity and properties", icon: "◆" },
@@ -4525,9 +4525,9 @@ const ToolView = ({ tool, header, busy, status, game, polities, refresh, runBusy
                     padding: "0.58rem 0.68rem",
                 }}>
                     <strong style={{ color: "#f4f4f5", display: "block", fontSize: "0.72rem", marginBottom: "0.12rem" }}>
-                        HOW THINGS GO FOR YOU
+                        HOW STRONG YOUR RIVALS ARE
                     </strong>
-                    Difficulty decides how things tend to go for you. On the easy levels your orders usually succeed and luck breaks your way; on Medium the world is realistic; on the hard levels your orders fall short and luck breaks against you. At every level each outcome has a cause, and what you order is always attempted.
+                    Difficulty decides how strong your rivals are, not whether your plans work: at every level a well-prepared plan succeeds and a reckless one fails. On the easy levels rivals are slow and passive; on Medium the world is realistic; on the hard levels they are shrewd, aggressive and work together against you. Pure chance leans only slightly either way. Each outcome has a cause, and what you order is always attempted.
                     <div style={{ marginTop: "0.32rem" }}>
                         On battlefields the level is also a stated handicap. Medium is realistic and fair. Above it the armies fighting you fight harder, advance faster and are reinforced more, hugely so on Impossible. Below it they are the ones held back.
                     </div>

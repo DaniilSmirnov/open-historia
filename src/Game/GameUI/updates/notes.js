@@ -54,6 +54,22 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // Difficulty decided whether orders worked, so it outweighed the player's plan (the fork's owner, 2026-12-09).
+    id: "2026-12-difficulty-sets-rivals",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Difficulty is about your rivals now",
+        items: [
+          "The difficulty level now sets how able, aggressive and united your rivals are, instead of deciding whether your orders succeed.",
+          "At every level a well-prepared plan succeeds and a reckless one fails.",
+          "Pure chance still leans slightly your way on the easy levels and slightly against you on the hard ones.",
+        ],
+      },
+    ],
+  },
+  {
     // In a game played in Russian an event that said a town was taken ("взяли Белград") left the map as it was, and
     // an order to annex was not followed (AI/narratedCapture.js, AI/orderedAnnexations.js read English only).
     id: "2026-12-russian-captures",
