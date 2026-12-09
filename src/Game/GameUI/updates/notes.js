@@ -54,6 +54,22 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // Orders were free and unlimited, and one event could move a country's GDP tenfold.
+    id: "2026-12-order-limit-steadier-economy",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Orders have a cost, and economies move steadily",
+        items: [
+          "Your government can now give at most 5 orders a turn. Troop moves on the map do not count.",
+          "Every order draws on your treasury, army and political goodwill, so a long list of ambitious orders competes for the same means.",
+          "A single event can no longer multiply or shrink a country's economy many times over: it moves by at most a quarter up or a fifth down at a time.",
+        ],
+      },
+    ],
+  },
+  {
     // A region the story said was taken, or handed over while its war went on, could take what the front engine
     // would not, and so got round the difficulty (runtime/fronts/engine.js captureRefused, handedAcrossFront).
     id: "2026-12-story-follows-the-front",

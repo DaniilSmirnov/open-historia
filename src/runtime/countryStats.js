@@ -20,6 +20,12 @@ export const COUNTRY_STATS_TRACKING_INTERVALS = Object.freeze([0, 3, 6, 12, 24])
 // How far one event's stats patch may move a polity's GDP or GDP per head
 // (mergeCountryStatPatch maxAggregateRescale): tenfold up or down.
 export const COUNTRY_STATS_EVENT_RESCALE_LIMIT = 10;
+// How far one event may actually move them: a figure inside the rescale limit
+// but beyond this step is taken as the direction the economy moved and held to
+// this step (a quarter up, or a fifth down), so an economy changes over several
+// turns of events, not at one line of prose. A figure beyond the rescale limit
+// is still a misread and is ignored.
+export const COUNTRY_STATS_EVENT_STEP_LIMIT = 1.25;
 
 export const COUNTRY_STATS_COMPONENT_GROUPS = Object.freeze([
   "core",
@@ -956,7 +962,7 @@ const mergeComponentsByGeography = (base, patch) => {
 export const mergeCountryStatPatch = (
   baseValue,
   patchValue,
-  { replaceComponents = false, continuity = null, maxAggregateRescale = 0 } = {},
+  { replaceComponents = false, continuity = null, maxAggregateRescale = 0, maxAggregateStep = 0 } = {},
 ) => {
   const base = normalizeCountryStatSheet(baseValue) || {};
   const written = patchValue && typeof patchValue === "object" && !Array.isArray(patchValue)
@@ -1091,7 +1097,12 @@ export const mergeCountryStatPatch = (
       const limit = Number(maxAggregateRescale);
       if (!(limit > 1) || !(Number(current) > 0)) return requested;
       const ratio = requested / Number(current);
-      return ratio > limit || ratio < 1 / limit ? null : requested;
+      if (ratio > limit || ratio < 1 / limit) return null;
+      // `maxAggregateStep`: a plausible figure is held to this step from the
+      // current value (COUNTRY_STATS_EVENT_STEP_LIMIT).
+      const step = Number(maxAggregateStep);
+      if (!(step > 1)) return requested;
+      return Number(current) * clamp(ratio, 1 / step, step);
     };
     const requestedGdp = plausible(parseStatNumber(patch.economy.gdp), before?.gdp);
     const requestedWholePc = plausible(parseStatNumber(patch.economy.gdpPerCapita), before?.gdpPerCapita);
