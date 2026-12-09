@@ -71,7 +71,7 @@ import { useRuntimeState } from "../../runtime/useRuntimeState.js";
 import { MAP_SETTING_KEYS, getMapSettingDefaultOn, useMapSetting, useMapSettingValue, useMotionSetting } from "../../runtime/mapSettings.js";
 import { formatGameDateReadable, isGameDate, normalizeGameDate } from "../../runtime/gameDates.js";
 import { jumpDayStep, jumpTargetDate } from "../../runtime/jumpDates.js";
-import { REAL_TIME_DEFAULT_SPEED, advanceDay, clampSpeed, eventsReachedBy, forgetRealTimeClock, liveDateOf, inDateOrder, isInDateOrder, monthLength, monthPlayed, plannedOrdersKey, saveRealTimeClock, savedRealTimeClock, spanForSpeed } from "../../runtime/realTimeClock.js";
+import { REAL_TIME_DEFAULT_SPEED, pausesBetween, readAutoPause, saveAutoPause, advanceDay, clampSpeed, eventsReachedBy, forgetRealTimeClock, liveDateOf, inDateOrder, isInDateOrder, monthLength, monthPlayed, plannedOrdersKey, saveRealTimeClock, savedRealTimeClock, spanForSpeed } from "../../runtime/realTimeClock.js";
 import { RealTimeBar } from "./RealTimeBar.jsx";
 import {
     MAP_CHANGE_KIND_LABELS,
@@ -3947,6 +3947,7 @@ const DateWidget = ({
     // month is written there and then. "Act now" cuts the month where the clock
     // stands (Intervene, AI/intervene.js), and the next month is written after
     // the player's orders.
+    const [realTimeAutoPause, setRealTimeAutoPause] = useState(() => readAutoPause());
     const realTimeRef = React.useRef(realTime);
     useEffect(() => { realTimeRef.current = realTime; }, [realTime]);
     // The month the clock is on, by its record's id.
@@ -4124,10 +4125,16 @@ const DateWidget = ({
         // The clock owns the reveal while real time runs: whatever else set it
         // (the reveal a written skip carries over), it is what the date has reached.
         if (reached !== visibleEventCountRef.current) {
+            // A war on the player, a region lost, a peace offer: stop the clock
+            // there (the player's choice: the bar's "Auto-pause").
+            if (!realTimePlayed && realTimeAutoPause && !realTimeRef.current.paused
+                && pausesBetween(events, visibleEventCountRef.current, reached)) {
+                setRealTime((current) => ({ ...current, paused: true }));
+            }
             setVisibleEventCount(reached);
             unseenEvents.markSeenThrough(events.map((event) => event?.id).filter(Boolean), reached);
         }
-    }, [latestTurnRecord, realTime.on, realTimeDate, realTimeOnRecord, realTimePlayed, visibleEventCount]);
+    }, [latestTurnRecord, realTime.on, realTimeDate, realTimeOnRecord, realTimePlayed, visibleEventCount, realTimeAutoPause]);
 
     // The month's end: open the month written ahead, or write one now.
     useEffect(() => {
@@ -4439,6 +4446,8 @@ const DateWidget = ({
             speed={realTime.speed}
             status={realTimeBarStatus}
             canAct={!isLoading && !realTimeStatus}
+            autoPause={realTimeAutoPause}
+            onAutoPause={(on) => { setRealTimeAutoPause(on); saveAutoPause(on); }}
             onTogglePause={() => setRealTime((current) => ({ ...current, paused: !current.paused }))}
             onSpeed={(speed) => setRealTime((current) => ({ ...current, speed: clampSpeed(speed) }))}
             onAct={actInRealTime}

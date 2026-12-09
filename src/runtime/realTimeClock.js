@@ -180,3 +180,44 @@ export const savedRealTimeClock = (recordId, storage = null) => {
     return null;
   }
 };
+
+// Auto-pause: the events that stop the clock by themselves. Only what touches
+// the player and weighs something: a war declared on them, a region lost, a
+// peace on offer. Chosen from what the event says, since events carry no
+// dedicated type for these.
+export const REAL_TIME_AUTOPAUSE_KEY = "oh-real-time-autopause";
+
+const HEAVY_IMPORTANCE = new Set(["major", "high", "critical"]);
+const PAUSING_WORDS = /\b(declar\w*\s+war|war\s+(is\s+)?declared|war\s+on|invad\w*|invasion|attack\w*|captur\w*|occup\w*|lost|loses|fell|falls|falls\s+to|peace|ceasefire|cease-fire|armistice|truce|surrender\w*|capitulat\w*|ultimatum|offer\w*)\b/i;
+
+export const isPausingEvent = (event) => {
+  if (!event || event.playerRelated !== true) return false;
+  const text = `${event.title ?? ""} ${event.description ?? ""}`;
+  const tags = Array.isArray(event.tags) ? event.tags : [];
+  const warLike = Boolean(event.warId) || tags.some((tag) => /war|military|diplomacy/i.test(String(tag)));
+  return (HEAVY_IMPORTANCE.has(String(event.importance ?? "").toLowerCase()) && (warLike || PAUSING_WORDS.test(text)))
+    || (warLike && PAUSING_WORDS.test(text));
+};
+
+// Whether any event revealed between `from` (exclusive count) and `to` stops the clock.
+export const pausesBetween = (events, from, to) => {
+  const list = Array.isArray(events) ? events : [];
+  const start = Math.max(0, Number(from) || 0);
+  return list.slice(start, Math.max(start, Number(to) || 0)).some(isPausingEvent);
+};
+
+export const readAutoPause = (storage = null) => {
+  const store = storageOf(storage);
+  try {
+    return store?.getItem(REAL_TIME_AUTOPAUSE_KEY) !== "off";
+  } catch {
+    return true;
+  }
+};
+
+export const saveAutoPause = (on, storage = null) => {
+  const store = storageOf(storage);
+  try {
+    store?.setItem(REAL_TIME_AUTOPAUSE_KEY, on ? "on" : "off");
+  } catch { /* nothing kept */ }
+};

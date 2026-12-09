@@ -60,6 +60,8 @@ export const RealTimeBar = ({
     speed,
     status,
     canAct,
+    autoPause = true,
+    onAutoPause,
     onTogglePause,
     onSpeed,
     onAct,
@@ -138,6 +140,18 @@ export const RealTimeBar = ({
         </span>
     ) : null}
     </span>
+    {onAutoPause ? (
+        <button
+        type="button"
+        className="oh-tap"
+        aria-pressed={autoPause}
+        title={autoPause ? "Auto-pause is on: the clock stops when a war is declared on you, you lose a region or peace is offered" : "Auto-pause is off"}
+        style={{ ...chip({ lit: autoPause }), fontSize: "0.7rem" }}
+        onClick={() => onAutoPause(!autoPause)}
+        >
+        {"Auto-pause"}
+        </button>
+    ) : null}
     <button
     type="button"
     className="oh-tap"

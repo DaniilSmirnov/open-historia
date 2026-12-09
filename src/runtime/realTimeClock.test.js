@@ -119,3 +119,15 @@ test("a month is read in the order the clock meets it", async () => {
   assert.equal(eventsReachedBy(inDateOrder([a, c, d], "1912-02-01"), "1912-02-05"), 2);
   assert.deepEqual(inDateOrder(null), []);
 });
+
+import { isPausingEvent, pausesBetween } from "./realTimeClock.js";
+
+test("auto-pause stops on player-related wars, losses and peace offers only", () => {
+  assert.equal(isPausingEvent({ playerRelated: true, importance: "major", title: "Germany declares war on you" }), true);
+  assert.equal(isPausingEvent({ playerRelated: true, importance: "major", title: "Paris captured" }), true);
+  assert.equal(isPausingEvent({ playerRelated: true, importance: "high", tags: ["Diplomacy"], title: "Peace offered" }), true);
+  assert.equal(isPausingEvent({ playerRelated: false, importance: "major", title: "France declares war on Spain" }), false);
+  assert.equal(isPausingEvent({ playerRelated: true, importance: "minor", title: "Harvest festival" }), false);
+  assert.equal(pausesBetween([{}, { playerRelated: true, importance: "major", title: "War declared on you" }], 0, 1), false);
+  assert.equal(pausesBetween([{}, { playerRelated: true, importance: "major", title: "War declared on you" }], 1, 2), true);
+});

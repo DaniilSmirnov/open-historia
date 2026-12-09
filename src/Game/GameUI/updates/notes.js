@@ -54,6 +54,22 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // Real time had no auto-pause: a war on the player or a lost region passed while the clock ran.
+    id: "2026-12-real-time-autopause",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Real time stops for what matters",
+        items: [
+          "The clock now pauses by itself when a war is declared on you, you lose a region or peace is offered.",
+          "Press Play to carry on once you have decided what to do.",
+          "Switch it off with the Auto-pause button under the date if you prefer the clock to run on.",
+        ],
+      },
+    ],
+  },
+  {
     id: "2026-12-even-event-pace",
     kind: "minor",
     date: "2026-12-09",
