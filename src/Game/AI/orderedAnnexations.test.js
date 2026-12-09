@@ -44,3 +44,21 @@ test("an annexation is told only by a sentence that says it happened", () => {
   assert.equal(narratesAnnexation({ description: "Moscow will annex Gilan." }), false);
   assert.equal(narratesAnnexation({ description: "The annexation was not recognised." }), false);
 });
+
+test("an order and an event in Russian annex what the order names, in any of its cases", () => {
+  const ruBase = {
+    playerCountry: "Королевство Югославия",
+    regions: [{ id: "r1", name: "Shkoder" }, { id: "r2", name: "Тирана" }],
+    ownerOf: (id) => ({ r1: "Королевство Албания", r2: "Королевство Албания" })[id] ?? "",
+    polities: ["Королевство Албания", "Королевство Югославия"],
+  };
+  const ruEvent = (description) => ({ title: "Итог", description, impacts: { actionIds: ["a1"] } });
+  const run = (title, description) => orderedAnnexations({ ...ruBase, actions: [{ id: "a1", title, status: "planned" }], events: [ruEvent(description)] })
+    .flatMap((entry) => entry.transfers.map((transfer) => transfer.regionId));
+  assert.deepEqual(run("Аннексировать Албанию", "Албания вошла в состав Королевства Югославия."), ["country: Королевство Албания"]);
+  assert.deepEqual(run("Аннексировать Тирану", "Югославия аннексировала Тирану."), ["r2"]);
+  assert.deepEqual(run("Присоединить Шкодер", "Югославия присоединила Шкодер."), ["r1"]);
+  assert.deepEqual(run("Аннексировать Албанию", "Югославия планирует аннексировать Албанию."), []);
+  assert.ok(narratesAnnexation({ title: "", description: "Албания была аннексирована Югославией." }));
+  assert.ok(!narratesAnnexation({ title: "", description: "Югославия не аннексировала Албанию." }));
+});

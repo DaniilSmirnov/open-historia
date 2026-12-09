@@ -22,8 +22,12 @@
 // capturing"), a modal, a negation, a failure or a claim is no capture. Nor is
 // a part of the place ("the outskirts of Raqqa", "Raqqa's airport").
 //
-// English only: in a game played in another language no sentence matches and
-// nothing is added, which is where things stood before.
+// English and Russian. A Russian sentence ("сербские войска взяли Белград",
+// "Белград пал", "установили контроль над Белградом") is read the same way: a
+// name is matched through its case endings ("Белграда", "Москву") and, against
+// a map that spells its places in Latin letters, through a transliteration
+// ("Струмицу" is "Strumitsa"). In any other language no sentence matches and
+// nothing is added.
 //
 // DELIBERATELY IMPORT-FREE, like nameRefs.js, so it runs under bare node.
 
@@ -63,7 +67,50 @@ const sentencesOf = (text) => withoutDottedInitials(text)
 // A leading article of a transliterated name, and the administrative word a
 // region's name ends in: "Ar-Raqqa" is written "Raqqa", "Kharkiv Oblast" "Kharkiv".
 const NAME_ARTICLES = new Set(["al", "ar", "as", "ash", "ad", "an", "at", "az", "el", "the"]);
-const NAME_AFFIXES = new Set(["oblast", "governorate", "province", "region", "district", "prefecture", "county", "krai", "city", "state", "republic", "voivodeship"]);
+// A word list as tokensOf spells its words: "й" is "и" and "ё" is "е" there.
+const fold = (word) => word.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const folded = (words) => new Set(words.map(fold));
+// Every past form of a Russian verb: "взял" -> взял, взяла, взяло, взяли.
+const pastForms = (...stems) => stems.flatMap((stem) => [stem, `${stem}а`, `${stem}о`, `${stem}и`]);
+const shortForms = (...stems) => stems.flatMap((stem) => [stem, `${stem}а`, `${stem}о`, `${stem}ы`]);
+
+const NAME_AFFIXES = folded(["oblast", "governorate", "province", "region", "district", "prefecture", "county", "krai", "city", "state", "republic", "voivodeship",
+    "область", "губерния", "провинция", "округ", "край", "уезд", "воеводство"]);
+
+// ---- Russian names --------------------------------------------------------------
+
+const CYRILLIC = /\p{Script=Cyrillic}/u;
+// Case endings, longest first, as tokensOf spells them.
+const RU_ENDINGS = ["ами", "ями", "ого", "его", "ому", "ему", "ыми", "ими", "ои", "еи", "ою", "ею", "ом", "ем", "ам", "ям", "ах", "ях", "ую", "юю", "ы", "и", "а", "я", "у", "ю", "е", "о", "ь"];
+const ruStems = (word) => [word, ...RU_ENDINGS
+    .filter((ending) => word.endsWith(ending) && word.length - ending.length >= 3)
+    .map((ending) => word.slice(0, -ending.length))];
+const LATIN_OF = {
+    а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh", з: "z", и: "i", к: "k", л: "l", м: "m", н: "n", о: "o",
+    п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "kh", ц: "ts", ч: "ch", ш: "sh", щ: "shch", ъ: "", ы: "y", ь: "",
+    э: "e", ю: "yu", я: "ya", є: "ye", і: "i", ї: "yi", ґ: "g",
+};
+const toLatin = (word) => [...word].map((letter) => LATIN_OF[letter] ?? letter).join("");
+// Whether a word of a sentence is a word of a name. In Cyrillic, through its
+// case endings ("белграда" is "белград"); a Cyrillic word against a Latin
+// name, through a transliteration that may differ by a final letter or two
+// ("белград" is "belgrade", "струмицу" is "strumitsa").
+export const wordsMatch = (token, word) => {
+    if (token === word || `${token}h` === word || token === `${word}h`) return true;
+    if (!CYRILLIC.test(token)) return false;
+    const stems = ruStems(token);
+    if (CYRILLIC.test(word)) {
+        const own = ruStems(word);
+        return stems.some((stem) => stem.length >= 4 && own.includes(stem));
+    }
+    if (!/^[a-z]/.test(word)) return false;
+    return stems.some((stem) => {
+        const latin = toLatin(stem);
+        if (latin === word) return true;
+        if (latin.length >= 5 && word.startsWith(latin) && word.length - latin.length <= 2) return true;
+        return word.length >= 5 && latin.startsWith(word) && latin.length - word.length <= 1;
+    });
+};
 const lettersIn = (tokens) => tokens.join("").length;
 
 // Every way a place's name may stand in a sentence, as token lists.
@@ -83,8 +130,8 @@ const nameVariants = (names) => {
     }
     return [...seen.values()];
 };
-// "Raqqa" and "Raqqah" are one name.
-const sameToken = (a, b) => a === b || `${a}h` === b || a === `${b}h`;
+// "Raqqa" and "Raqqah" are one name; so are "Белград" and "Белграда".
+const sameToken = wordsMatch;
 
 // Where a name stands in a sentence: [{ start, end }], `end` exclusive. An
 // occurrence written as a possessive ("Raqqa's airport") is a part of the
@@ -118,7 +165,15 @@ const TOOK = new Set([
     "captures", "captured", "seizes", "seized", "takes", "took", "retakes", "retook",
     "recaptures", "recaptured", "liberates", "liberated", "occupies", "occupied",
     "overruns", "overran", "conquers", "conquered", "secures", "secured",
+    // Russian: a past perfective verb is a finished taking; its infinitive and
+    // its future ("возьмут") are not here.
+    ...[...folded(pastForms("взял", "захватил", "занял", "овладел", "освободил", "оккупировал", "отбил", "отвоевал", "покорил", "завоевал"))],
 ]);
+// "удалось взять Белград", "сумели занять Струмицу": a Russian infinitive after
+// a word of success is a finished taking too.
+const RU_TAKE_INFINITIVE = folded(["взять", "захватить", "занять", "овладеть", "освободить", "оккупировать", "отбить", "отвоевать", "покорить", "завоевать"]);
+const RU_SUCCEEDED = folded(["удалось", ...pastForms("сумел"), "смог", "смогла", "смогли", "смогло"]);
+const ruSucceededBefore = (tokens, index) => [1, 2, 3].some((back) => RU_SUCCEEDED.has(tokens[index - back]));
 const TAKE_BARE = new Set(["capture", "seize", "take", "retake", "recapture", "liberate", "occupy", "overrun", "conquer"]);
 const BARE_BLOCKERS = new Set(["to", "will", "would", "could", "may", "might", "should", "can", "cannot", "must", "shall", "and", "or", "not"]);
 // "the captured city", "in occupied Raqqa": a participle used as a describing
@@ -126,8 +181,13 @@ const BARE_BLOCKERS = new Set(["to", "will", "would", "could", "may", "might", "
 const DESCRIBING_BEFORE = new Set(["the", "a", "an", "in", "into", "of", "from", "to", "near", "around", "at", "toward", "towards", "across", "through", "within", "inside", "newly", "recently", "already", "previously", "formerly"]);
 // "takes control of", "assumed full control over".
 const CONTROL_VERBS = new Set(["takes", "took", "seizes", "seized", "assumes", "assumed", "establishes", "established", "gains", "gained", "wins", "won", "regains", "regained", "secures", "secured", "wrests", "wrested"]);
+for (const word of folded(pastForms("установил", "взял", "получил", "восстановил", "вернул", "захватил", "обеспечил", "закрепил"))) CONTROL_VERBS.add(word);
 const CONTROL_BARE = new Set(["take", "seize", "assume", "establish", "gain", "win", "regain", "wrest"]);
-const CONTROL_DEGREE = new Set(["full", "complete", "total", "firm", "effective", "military", "de", "facto", "undisputed"]);
+const CONTROL_DEGREE = new Set(["full", "complete", "total", "firm", "effective", "military", "de", "facto", "undisputed",
+    ...folded(["полный", "полностью", "свой", "военный", "фактический", "окончательный", "окончательно", "твердый", "прочный"])]);
+// "контроль над Белградом", "под контроль": the word for control and what
+// leads into the place.
+const RU_CONTROL = "контроль";
 // What may stand between the verb and the name and leave the name its object.
 const OBJECT_FILLER = new Set([
     "the", "of", "city", "town", "capital", "provincial", "regional", "port", "stronghold", "fortress", "bastion",
@@ -135,6 +195,14 @@ const OBJECT_FILLER = new Set([
     "embattled", "disputed", "ruined", "rebel", "enemy", "northern", "southern", "eastern", "western", "central",
     "ancient", "historic", "coastal", "border", "itself",
 ]);
+// In Russian: the nouns for a town ("город Струмицу", "столицу Сербии ..."), and
+// any adjective ("сербскую столицу", "стратегически важный порт").
+const RU_FILLER = folded([
+    "город", "города", "городом", "столица", "столицу", "столицей", "крепость", "крепостью", "порт", "порта", "портом",
+    "весь", "всю", "все", "сам", "саму", "само", "стратегически", "давно", "осажденный",
+]);
+const RU_ADJECTIVE = /\p{Script=Cyrillic}(?:ую|юю|ыи|ии|ои|ое|ее|ые|ие|ого|его|ая|яя)$/u;
+const isFiller = (token) => OBJECT_FILLER.has(token) || RU_FILLER.has(token) || RU_ADJECTIVE.test(token ?? "");
 // "the Syrian city of Raqqa", "the Islamic State stronghold of Raqqa": after one
 // of these nouns a few words of whose it was may come before the verb.
 const HEAD_NOUNS = new Set(["city", "town", "capital", "port", "stronghold", "fortress", "bastion"]);
@@ -145,15 +213,22 @@ const PART_WORDS = new Set([
     "villages", "village", "road", "roads", "route", "routes", "bridge", "bridges", "dam", "base", "approaches",
     "north", "south", "east", "west", "province", "countryside", "perimeter", "edge", "above", "below", "beyond",
     "between", "behind", "with", "for", "by", "against", "under", "over", "after", "before",
+    ...folded(["часть", "части", "половину", "большую", "к", "у", "около", "возле", "близ", "вокруг", "под", "в", "во", "на", "из", "от", "до", "над", "за", "для", "с", "со", "по"]),
 ]);
+// Russian parts and surroundings, by their stem: "окраины", "пригородах", "районе".
+const RU_PART_STEMS = ["окрест", "окраин", "пригород", "подступ", "район", "аэродром", "аэропорт", "мост", "порт", "предмест", "квартал", "высот", "позици", "дорог"].map(fold);
+const isPart = (token) => PART_WORDS.has(token) || (CYRILLIC.test(token ?? "") && RU_PART_STEMS.some((stem) => token.startsWith(stem)));
 // Before the cue, any of these says the capture is not a fact: a negation, a
 // modal, a condition, a failure, a claim, an intention.
 const HEDGE_WORDS = new Set([
     "not", "never", "nor", "neither", "without", "unable", "would", "will", "could", "might", "should",
     "if", "unless", "until", "reportedly", "allegedly", "supposedly", "almost", "nearly", "bid", "poised",
     "sought", "cannot",
+    ...folded(["не", "ни", "нет", "без", "если", "пока", "бы", "будет", "будут", "может", "могут", "мог", "могла", "могли", "сможет", "смогут",
+        "якобы", "почти", "чуть", "чтобы", "вероятно", "возможно", "предположительно", "слухи"]),
 ]);
-const HEDGE_STEMS = ["fail", "claim", "alleg", "rumor", "rumour", "deni", "deny", "attempt", "repel", "repuls", "thwart", "vow", "plan", "aim", "seek", "prepar", "hope", "intend", "pledg", "promis"];
+const HEDGE_STEMS = ["fail", "claim", "alleg", "rumor", "rumour", "deni", "deny", "attempt", "repel", "repuls", "thwart", "vow", "plan", "aim", "seek", "prepar", "hope", "intend", "pledg", "promis",
+    ...["планир", "пыта", "попыт", "намер", "собира", "готов", "угрож", "требу", "заяв", "отбит", "отраж", "отрази", "провал", "стрем", "рассчит", "обеща", "надея", "хоч", "хотел", "опроверг", "отрица", "безуспеш", "тщетн"].map(fold)];
 // "may" is also a month: it hedges only as "may have", "may be", "may yet".
 const MAY_FOLLOWERS = new Set(["have", "be", "yet", "soon", "well", "still", "now"]);
 const hedged = (tokens) => tokens.some((token, index) => (token === "may"
@@ -173,13 +248,27 @@ const takenAsObject = (tokens, start) => {
     let index = start - 1;
     let filler = 0;
     let headNoun = false;
-    while (index >= 0 && OBJECT_FILLER.has(tokens[index]) && filler < 6) {
+    while (index >= 0 && isFiller(tokens[index]) && filler < 6) {
         if (HEAD_NOUNS.has(tokens[index])) headNoun = true;
         index -= 1;
         filler += 1;
     }
     // "control over <name>" reads as "control of <name>" does.
     if (index > 0 && tokens[index] === "over" && tokens[index - 1] === "control") index -= 1;
+    // "установили контроль над Белградом", with the verb that took it before it.
+    if (index > 0 && tokens[index] === "над" && tokens[index - 1] === RU_CONTROL) {
+        let at = index - 2;
+        while (at >= 0 && CONTROL_DEGREE.has(tokens[at])) at -= 1;
+        return at >= 0 && CONTROL_VERBS.has(tokens[at]) ? at : -1;
+    }
+    // "взяли под свой контроль Белград".
+    if (tokens[index] === RU_CONTROL) {
+        let at = index - 1;
+        while (at >= 0 && CONTROL_DEGREE.has(tokens[at])) at -= 1;
+        if (tokens[at] !== "под") return -1;
+        at -= 1;
+        return at >= 0 && (TOOK.has(tokens[at]) || CONTROL_VERBS.has(tokens[at])) ? at : -1;
+    }
     // "… the Syrian city of Raqqa", "the Islamic State stronghold of Raqqa":
     // whose city it was, up to three words, and then the article they follow.
     // Without the article the words are something else that was taken
@@ -217,6 +306,8 @@ const takenAsObject = (tokens, start) => {
         if (bareIsBlocked(tokens, index)) return -1;
         return index > 0 ? index : -1; // a sentence that opens with it is an order: "Capture Raqqa"
     }
+    // "частям удалось занять Струмицу".
+    if (RU_TAKE_INFINITIVE.has(verb) && ruSucceededBefore(tokens, index)) return index;
     return -1;
 };
 
@@ -225,7 +316,14 @@ const takenAsObject = (tokens, start) => {
 // who took it ("to", "by", "of"); null when there is none. "Raqqa falls to …",
 // "Raqqa has fallen", "Raqqa was liberated by …", "Raqqa comes under the
 // control of …", and a headline's "Raqqa Captured".
-const SUBJECT_FILLER = new Set(["city", "town", "itself", "proper", "finally", "now", "then", "also", "fully", "completely", "officially", "formally"]);
+const SUBJECT_FILLER = new Set(["city", "town", "itself", "proper", "finally", "now", "then", "also", "fully", "completely", "officially", "formally",
+    ...folded(["окончательно", "наконец", "полностью", "уже", "официально", "тоже", "также", "вскоре", "затем"])]);
+// Russian: "Белград пал", "Белград перешёл под контроль …", "Белград (был) взят …".
+const RU_FELL = folded(["пал", "пала"]);
+const RU_FELL_UNDER = folded(["натиском", "ударами", "напором", "ударом"]);
+const RU_PASSED = folded(pastForms("перешел", "перешл").concat(["переходит"]));
+const RU_WAS = folded(["был", "была", "было", "были"]);
+const RU_PARTICIPLES = folded(shortForms("взят", "захвачен", "занят", "освобожден", "оккупирован", "отбит", "отвоеван", "покорен", "завоеван"));
 const PARTICIPLES = new Set(["captured", "seized", "taken", "retaken", "recaptured", "liberated", "occupied", "overrun", "conquered", "secured"]);
 const AFTER_FALL = new Set(["to", "after", "as", "in", "on", "following", "amid", "when", "with"]);
 const AFTER_PARTICIPLE = new Set(["by", "as", "after", "in", "following", "from", "amid", "on", "when"]);
@@ -239,6 +337,20 @@ const fellAsSubject = (tokens, end) => {
         return { length: index - end + count + (linked ? 1 : 0), linked };
     };
     const closes = (next, allowed) => next === undefined || allowed.has(next);
+    if (RU_FELL.has(a)) {
+        if (b === "под" && RU_FELL_UNDER.has(c)) return { length: index - end + 3, linked: true };
+        return { length: index - end + 1, linked: false };
+    }
+    if (RU_PASSED.has(a) && b === "под") {
+        let at = index + 2;
+        while (at < tokens.length && CONTROL_DEGREE.has(tokens[at])) at += 1;
+        if (tokens[at] === RU_CONTROL) return { length: at + 1 - end, linked: true };
+    }
+    const ruAux = RU_WAS.has(a) ? 1 : 0;
+    if (RU_PARTICIPLES.has(tokens[index + ruAux])) {
+        const after = index + ruAux + 1;
+        return { length: after - end, linked: after < tokens.length };
+    }
     if ((a === "falls" || a === "fell") && closes(b, AFTER_FALL)) return cue(1, "to");
     if (["has", "have", "had"].includes(a) && b === "fallen" && closes(c, AFTER_FALL)) return cue(2, "to");
     if (["is", "was", "are", "were"].includes(a)) {
@@ -261,8 +373,8 @@ const fellAsSubject = (tokens, end) => {
 // were captured" is not Raqqa.
 const partOfSomething = (tokens, start) => {
     let index = start - 1;
-    while (index >= 0 && OBJECT_FILLER.has(tokens[index])) index -= 1;
-    return index >= 0 && PART_WORDS.has(tokens[index]);
+    while (index >= 0 && isFiller(tokens[index])) index -= 1;
+    return index >= 0 && isPart(tokens[index]);
 };
 
 // Who a sentence says did it. Before the verb: the words back to the last
@@ -270,7 +382,8 @@ const partOfSomething = (tokens, start) => {
 // northern Syria the Marines captured …" is the Marines). After "to" or "by":
 // the words up to the next comma or the next such word ("… fell to the Marines
 // as Syrian troops withdrew" is the Marines).
-const DOER_BOUNDS = new Set([",", "in", "at", "near", "after", "as", "while", "when", "following", "amid", "before", "but", "into", "across", "through", "from", "toward", "towards", "outside", "around", "against", "with", "on", "during", "since"]);
+const DOER_BOUNDS = new Set([",", "in", "at", "near", "after", "as", "while", "when", "following", "amid", "before", "but", "into", "across", "through", "from", "toward", "towards", "outside", "around", "against", "with", "on", "during", "since",
+    ...folded(["в", "во", "на", "после", "когда", "пока", "при", "но", "однако", "а", "у", "около", "под", "из", "через", "против", "с", "со", "время", "благодаря", "несмотря", "от", "к", "за", "перед", "до"])]);
 const doerBefore = (tokens, verbAt) => {
     let from = verbAt;
     while (from > 0 && verbAt - from < 14 && !DOER_BOUNDS.has(tokens[from - 1])) from -= 1;
@@ -319,7 +432,9 @@ export const statedCapture = (text, names) => statedCaptures(text, names)[0] ?? 
 // Any word a capture could be told with. A text without one is not read
 // further, and the map is not opened for it.
 const ANY_CUE = /\b(?:captur|seiz|retak|retook|recaptur|liberat|occup|overr[au]n|conquer|secure[sd]|fell\b|falls\b|fallen\b|took\b|takes\b|taken\b|control\b)/i;
-export const mayNarrateCapture = (text) => ANY_CUE.test(asText(text));
+// The same in Russian, where \b does not see a Cyrillic word's edge.
+const ANY_CUE_RU = /(?<![\p{L}\p{N}])(?:взял|взят|захват|захвач|занял|занят|овладел|освобо|оккупир|отбил|отбит|отвоева|покор|завоева|пал[аи]?(?![\p{L}\p{N}])|перешл|перешёл|перешел|контрол)/iu;
+export const mayNarrateCapture = (text) => ANY_CUE.test(asText(text)) || ANY_CUE_RU.test(asText(text));
 
 // ---- a capture or an annexation stated anywhere ------------------------------------
 
@@ -364,23 +479,39 @@ export const statesCapture = (text) => {
                 if (subject >= 0 && capitalised(cased[subject]) && !partOfSomething(tokens, subject) && !hedged(before)) return sentence;
                 continue;
             }
+            // "Белград был взят сербскими войсками", "Струмица занята …": a
+            // place's name, and somebody it was taken by after it.
+            if (RU_PARTICIPLES.has(token) && index + 1 < tokens.length && !DOER_BOUNDS.has(tokens[index + 1])) {
+                const subject = RU_WAS.has(tokens[index - 1]) ? index - 2 : index - 1;
+                if (subject >= 0 && capitalised(cased[subject]) && !isFiller(tokens[subject]) && !isPart(tokens[subject])
+                    && !partOfSomething(tokens, subject) && !hedged(before)) return sentence;
+                continue;
+            }
             let at = -1;
             if (CONTROL_VERBS.has(token)) {
                 let next = index + 1;
                 while (next < tokens.length && CONTROL_DEGREE.has(tokens[next])) next += 1;
                 if (tokens[next] === "control" && ["of", "over"].includes(tokens[next + 1])) at = next + 2;
+                // "установили контроль над Белградом", "взяли под контроль Белград".
+                if (tokens[next] === RU_CONTROL && tokens[next + 1] === "над") at = next + 2;
+                if (tokens[next] === "под") {
+                    let after = next + 1;
+                    while (after < tokens.length && CONTROL_DEGREE.has(tokens[after])) after += 1;
+                    if (tokens[after] === RU_CONTROL) at = after + 1;
+                }
             }
+            if (at < 0 && RU_TAKE_INFINITIVE.has(token) && ruSucceededBefore(tokens, index)) at = index + 1;
             if (at < 0 && TOOK.has(token)) {
                 if (/ed$/.test(token) && index > 0 && DESCRIBING_BEFORE.has(tokens[index - 1])) continue;
                 at = index + 1;
             }
             if (at < 0) continue;
             let filler = 0;
-            while (at < tokens.length && OBJECT_FILLER.has(tokens[at]) && filler < 6) {
+            while (at < tokens.length && isFiller(tokens[at]) && filler < 6) {
                 at += 1;
                 filler += 1;
             }
-            if (capitalised(cased[at]) && !PART_WORDS.has(tokens[at]) && !hedged(before)) return sentence;
+            if (capitalised(cased[at]) && !isPart(tokens[at]) && !hedged(before)) return sentence;
         }
     }
     return null;
@@ -388,9 +519,20 @@ export const statesCapture = (text) => {
 
 // Whether some tokens are exactly a power's name, from `start`: "Syria", and
 // not "Syrian".
-const nameAt = (tokens, start, name) => {
+// A Russian state's name is often written without the word for its form of
+// state: "Королевство Югославия" is "Югославия" in a sentence.
+const RU_STATE_WORDS = folded(["королевство", "империя", "республика", "княжество", "царство", "султанат", "эмират", "герцогство", "великое", "государство", "держава"]);
+export const nameForms = (name) => {
     const words = tokensOf(name);
-    return words.length > 0 && words.every((word, offset) => tokens[start + offset] === word) ? words.length : 0;
+    if (!CYRILLIC.test(words.join(""))) return [words];
+    const plain = words.filter((word) => !RU_STATE_WORDS.has(word));
+    return plain.length && plain.length < words.length ? [words, plain] : [words];
+};
+const nameAt = (tokens, start, name) => {
+    for (const words of nameForms(name)) {
+        if (words.length > 0 && words.every((word, offset) => tokens[start + offset] !== undefined && wordsMatch(tokens[start + offset], word))) return words.length;
+    }
+    return 0;
 };
 const powerAt = (tokens, start, powers) => {
     let best = null;
@@ -413,9 +555,17 @@ const onePowerIn = (tokens, powers) => {
     return named.size === 1 ? [...named][0] : null;
 };
 
-const ANNEX_VERBS = new Set(["annexes", "annexed"]);
-const ANNEX_DONE = new Set(["completes", "completed", "formalises", "formalised", "formalizes", "formalized", "proclaims", "proclaimed", "announces", "announced", "declares", "declared", "finalises", "finalised", "finalizes", "finalized", "ratifies", "ratified"]);
-const ANNEX_LEAD = new Set(["the", "formally", "officially", "fully", "all", "of", "rest", "remainder", "remaining", "entire", "whole"]);
+const ANNEX_VERBS = new Set(["annexes", "annexed", ...folded([...pastForms("аннексировал", "присоединил"), "аннексирует", "аннексируют"])]);
+const ANNEX_DONE = new Set(["completes", "completed", "formalises", "formalised", "formalizes", "formalized", "proclaims", "proclaimed", "announces", "announced", "declares", "declared", "finalises", "finalised", "finalizes", "finalized", "ratifies", "ratified",
+    ...folded([...pastForms("завершил", "оформил", "провозгласил", "объявил", "ратифицировал", "осуществил"), "завершает", "завершают"])]);
+const ANNEX_LEAD = new Set(["the", "formally", "officially", "fully", "all", "of", "rest", "remainder", "remaining", "entire", "whole",
+    ...folded(["всю", "весь", "все", "оставшуюся", "остальную", "к", "себе", "официально", "формально", "окончательно", "полностью"])]);
+// Russian: "<B> (была) аннексирована <A>", "<B> присоединена к <A>",
+// "<B> вошла в состав <A>", "<A> завершила аннексию <B>".
+const RU_ANNEXED = folded(shortForms("аннексирован", "присоединен", "включен"));
+const RU_ENTERED = folded(pastForms("вошел", "вошл"));
+const RU_INCLUDED = folded(shortForms("включен"));
+const RU_ANNEXATION = folded(["аннексию", "аннексии", "присоединение", "присоединения"]);
 
 // Every whole polity a text says was annexed, and by whom, where both are
 // powers on the map:
@@ -461,6 +611,23 @@ export const statedAnnexations = (text, powers) => {
                 add(onePowerIn(doerBefore(tokens, index), powers), objectAt(tokens, index + 1), sentence);
                 continue;
             }
+            // "<B> вошла в состав <A>", "<B> включена в состав <A>"
+            if ((RU_ENTERED.has(token) || RU_ANNEXED.has(token)) && tokens[index + 1] === "в" && tokens[index + 2] === "состав") {
+                add(objectAt(tokens, index + 3), subjectBefore(tokens, index - (RU_WAS.has(tokens[index - 1]) ? 1 : 0)), sentence);
+                continue;
+            }
+            // "<B> была аннексирована Италией", "<B> присоединена к Италии"
+            if (RU_ANNEXED.has(token) && !RU_INCLUDED.has(token)) {
+                const from = tokens[index + 1] === "к" ? index + 2 : index + 1;
+                add(onePowerIn(doerAfter(tokens, from), powers), subjectBefore(tokens, index - (RU_WAS.has(tokens[index - 1]) ? 1 : 0)), sentence);
+                continue;
+            }
+            // "<A> завершила аннексию <B>", "<A> объявила об аннексии <B>"
+            if (RU_ANNEXATION.has(token)) {
+                const lead = index - (["об", "о"].includes(tokens[index - 1]) ? 1 : 0) - 1;
+                if (ANNEX_DONE.has(tokens[lead])) add(onePowerIn(doerBefore(tokens, lead), powers), objectAt(tokens, index + 1), sentence);
+                continue;
+            }
             // "<B> was incorporated into <A>"
             if ((token === "incorporated" || token === "absorbed") && ["is", "was", "been"].includes(tokens[index - 1]) && tokens[index + 1] === "into") {
                 add(objectAt(tokens, index + 2), subjectBefore(tokens, index - (tokens[index - 1] === "been" ? 2 : 1)), sentence);
@@ -490,17 +657,21 @@ const GENERIC_UNIT_WORDS = new Set([
 
 // Whether some words name a power: its name as a phrase, or, for a name of one
 // word, a word that begins like it ("Syrian" for Syria, "Iraqi" for Iraq).
-const mentions = (tokens, name) => {
-    const words = tokensOf(name);
+// A Cyrillic word against a Latin name goes through its transliteration
+// ("сербские" names Serbia); "Королевство Югославия" is also "Югославия", and
+// so "югославские войска".
+const mentions = (tokens, name) => nameForms(name).some((words) => mentionsWords(tokens, words));
+const mentionsWords = (tokens, words) => {
     if (!words.length || !tokens.length) return false;
     if (words.length === 1) {
         const word = words[0];
         if (word.length < 4) return tokens.includes(word);
         const stem = word.slice(0, Math.max(4, word.length - 2));
-        return tokens.some((token) => token.startsWith(stem));
+        const latin = /^[a-z]/.test(word);
+        return tokens.some((token) => token.startsWith(stem) || (latin && CYRILLIC.test(token) && toLatin(token).startsWith(stem)));
     }
     for (let start = 0; start + words.length <= tokens.length; start += 1) {
-        if (words.every((word, offset) => tokens[start + offset].replace(/'s$/, "") === word)) return true;
+        if (words.every((word, offset) => wordsMatch(tokens[start + offset].replace(/'s$/, ""), word))) return true;
     }
     return false;
 };

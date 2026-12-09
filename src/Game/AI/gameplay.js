@@ -7749,8 +7749,13 @@ const validateChatOpener = (chatLike, path) => {
 // sovereignty moved (cession, annexation, treaty). Word-boundary anchored so
 // "preoccupied" never matches; deliberately narrow so a defensive battle that
 // moved no borders never trips the reluctance guards below.
-const CONTROL_CHANGE_LANGUAGE = /\b(captur\w*|seiz\w*|conquer\w*|occup(?:y|ies|ied|ation)|overr[au]n|liberat\w*|retak\w*|retaken|recaptur\w*|fell to|falls? to|takes? control|assumes? control)\b/i;
-const LEGAL_TRANSFER_LANGUAGE = /\b(annex\w*|cedes?|ceded|ceding|cession|sovereignty (?:passes|transfers?|is transferred)|treaty transfer|formal(?:ly)? transfer(?:red)?|incorporat\w*|unification|territorial award|sold|sale of territory)\b/i;
+// The edges are Unicode letters, not \b, which never sees a Cyrillic word's
+// edge: a Russian game ("взяли Белград", "аннексировала Албанию") is held to
+// the same rule.
+const CONTROL_CHANGE_LANGUAGE = /(?<![\p{L}\p{N}_])(captur\p{L}*|seiz\p{L}*|conquer\p{L}*|occup(?:y|ies|ied|ation)|overr[au]n|liberat\p{L}*|retak\p{L}*|retaken|recaptur\p{L}*|fell to|falls? to|takes? control|assumes? control|захватил\p{L}*|захвачен\p{L}*|взял[аои]?|взят[аоы]?|занял[аои]?|овладел\p{L}*|освободил\p{L}*|освобожд[её]н\p{L}*|оккупир\p{L}*|оккупаци\p{L}*|отбил[аои]?|отвоевал\p{L}*|пала? под (?:натиском|ударами|напором)|переш(?:ёл|ел|ла|ло|ли) под (?:\p{L}+ )?контроль|установил\p{L}* (?:\p{L}+ )?контроль|взял[аои]? под (?:\p{L}+ )?контроль)(?![\p{L}\p{N}_])/iu;
+const LEGAL_TRANSFER_LANGUAGE = /(?<![\p{L}\p{N}_])(annex\p{L}*|cedes?|ceded|ceding|cession|sovereignty (?:passes|transfers?|is transferred)|treaty transfer|formal(?:ly)? transfer(?:red)?|incorporat\p{L}*|unification|territorial award|sold|sale of territory|аннекс\p{L}*|присоединил[аои]?|присоедин[её]н\p{L}*|уступил\p{L}* (?:\p{L}+ )?(?:территори|провинци|област|регион|город)\p{L}*|переда\p{L}* суверенитет\p{L}*|суверенитет\p{L}* (?:\p{L}+ )?переш\p{L}*|вош[её]?л[аои]? в состав|включен\p{L}* в состав|воссоединени\p{L}*|территориальн\p{L}* (?:уступк|передач)\p{L}*)(?![\p{L}\p{N}_])/iu;
+// A description that may say a polity was annexed, read before the map is.
+const ANNEXATION_CUE = /\b(annex|incorporated|absorbed)|(?<![\p{L}])(?:аннекс|присоедин|в состав)/iu;
 
 // A capture an event tells of and does not carry is put on the map, where the
 // event's own operations show who took what (narratedCapture.js). Seen in a
@@ -7880,7 +7885,7 @@ const completeNarratedCaptures = async (containers, world, { receipt = null, ren
 // impacts; returns how many were added.
 const completeNarratedAnnexations = async (containers, { receipt = null, lookupContext } = {}) => {
   const pending = normalizeArray(containers).filter(({ event, impacts }) => impacts && typeof impacts === "object"
-    && /\b(annex|incorporated|absorbed)/i.test(normalizeString(event?.description)));
+    && ANNEXATION_CUE.test(normalizeString(event?.description)));
   if (!pending.length) return 0;
   let context;
   try {
@@ -8358,7 +8363,7 @@ export const validateGeneratedWorldChanges = async (candidate, world, {
       if (captured) {
         return `The event "${title}" states a capture ("${captured}") but carries no territory operation of its own. Either add the regionControlOps control entry to THAT event (regionId "region: <name>" as the map spells it, fromCode = the current controller) or rewrite the sentence so that no place changed hands.`;
       }
-      if (normalizeArray(impacts?.regionTransfers).length === 0 && /\b(annex|incorporated|absorbed)/i.test(description)) {
+      if (normalizeArray(impacts?.regionTransfers).length === 0 && ANNEXATION_CUE.test(description)) {
         let powers = [];
         try {
           powers = [...(await lookupContext()).ownerRows.keys()];

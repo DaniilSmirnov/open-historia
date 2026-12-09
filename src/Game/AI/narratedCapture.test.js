@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findNarratedCaptures, mayNarrateCapture, statedCapture } from "./narratedCapture.js";
+import { findNarratedCaptures, mayNarrateCapture, statedAnnexations, statedCapture, statesCapture, wordsMatch } from "./narratedCapture.js";
 
 // The built-in map's own names: the region and the city are both "Ar-Raqqa",
 // and an event writes "Raqqa".
@@ -212,4 +212,72 @@ test("turns check each event on its own, and a skip writes the annexation it tel
     const completing = validate.indexOf("await completeNarratedAnnexations(containers");
     assert.ok(completing > 0 && completing < validate.indexOf("await resolveRegionTransfers(containers, world"), "written before transfers are resolved, so it is expanded");
     assert.match(gameplay, /regionId: `country: \$\{from\}`, fromCode: from, toCode: to, wholeCountry: true, basis: "annexation"/);
+});
+
+// ---- Russian ------------------------------------------------------------------------
+
+test("a Russian name is matched through its case endings, and a Latin one through a transliteration", () => {
+    assert.ok(wordsMatch("белграда", "белград"));
+    assert.ok(wordsMatch("москву", "москва"));
+    assert.ok(wordsMatch("белград", "belgrade"));
+    assert.ok(wordsMatch("струмицу", "strumitsa"));
+    assert.ok(!wordsMatch("сербские", "сербия"));
+    assert.ok(!wordsMatch("бар", "barcelona"));
+});
+
+test("a capture told in Russian is found, and an intention, a failure or a part of the place is not", () => {
+    const BELGRADE = ["Belgrade"];
+    for (const text of [
+        "Сербские войска взяли Белград после трёх дней боёв.",
+        "Югославские дивизии заняли город Белград.",
+        "Белград пал под натиском австрийских войск.",
+        "Белград перешёл под контроль Австро-Венгрии.",
+        "Белград был взят австрийскими войсками.",
+        "Войска установили полный контроль над Белградом.",
+        "Армия взяла под свой контроль Белград.",
+        "Немецким частям удалось занять Белград.",
+        "Австрийцы овладели сербской столицей Белградом.",
+    ]) assert.ok(states(text, BELGRADE), text);
+    for (const text of [
+        "Сербские войска не смогли взять Белград.",
+        "Австрийцы планируют захватить Белград.",
+        "Сербы попытались отбить Белград.",
+        "Войска заняли позиции в районе Белграда.",
+        "Войска захватили окраины Белграда.",
+        "Немецким частям не удалось занять Белград.",
+        "Австрийцы якобы взяли Белград.",
+    ]) assert.ok(!states(text, BELGRADE), text);
+    assert.ok(mayNarrateCapture("Белград пал"));
+    assert.ok(!mayNarrateCapture("Контрнаступление на Восточном фронте"));
+});
+
+test("a Russian event that takes a town its formation reached puts it under that power", () => {
+    const found = findNarratedCaptures({
+        title: "Прорыв в Македонии",
+        description: "Югославские дивизии взяли город Струмицу после артиллерийской подготовки.",
+        candidates: [{ regionId: "r1", regionName: "Strumitsa", names: ["Strumitsa"], controller: "Османская империя", move: { owner: "Королевство Югославия", aliases: [], unitName: "1-я Югославская полевая армия" } }],
+        powers: ["Королевство Югославия", "Османская империя"],
+    });
+    assert.deepEqual(found.map((entry) => [entry.regionId, entry.fromCode, entry.toCode]), [["r1", "Османская империя", "Королевство Югославия"]]);
+});
+
+test("a Russian sentence states a capture without the map, and not a border control", () => {
+    assert.ok(statesCapture("Сербские дивизии заняли Приштину, открывая путь на Косово."));
+    assert.ok(statesCapture("Белград был взят австрийскими войсками."));
+    assert.ok(statesCapture("Войска установили контроль над Белградом."));
+    assert.equal(statesCapture("Министерство усилило пограничный контроль."), null);
+    assert.equal(statesCapture("Войска заняли Османские позиции."), null);
+    assert.equal(statesCapture("Войска не взяли Белград."), null);
+});
+
+test("an annexation told in Russian names who annexed whom", () => {
+    const powers = ["Королевство Италия", "Албания"];
+    for (const text of [
+        "Италия аннексировала Албанию.",
+        "Албания была аннексирована Италией.",
+        "Албания вошла в состав Королевства Италия.",
+        "Королевство Италия завершило аннексию Албании.",
+    ]) assert.deepEqual(statedAnnexations(text, powers).map((entry) => [entry.annexer, entry.annexed]), [["Королевство Италия", "Албания"]], text);
+    assert.deepEqual(statedAnnexations("Италия планирует аннексировать Албанию.", powers), []);
+    assert.deepEqual(statedAnnexations("Италия аннексировала северные провинции Албании.", powers), []);
 });
