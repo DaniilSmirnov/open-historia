@@ -48,6 +48,7 @@ import { FallbackSwitchNotice } from "./fallbackSwitchNotice.jsx";
 import { AgentWaitingNotice } from "./agentWaitingNotice.jsx";
 import { BordersFallbackNotice } from "./bordersFallbackNotice.jsx";
 import { PromptLimitNotice } from "./promptLimitNotice.jsx";
+import { DefeatScreen } from "./defeatScreen.jsx";
 import { WRITE_TO_INSTITUTION_EVENT } from "./institutionCorrespondence.js";
 import { PLAYER_ACTIVITY_EVENTS, createPlayerActivity } from "../../runtime/playerActivity.js";
 import { MAP_SETTING_KEYS, useMapSettingDefaultOn } from "../../runtime/mapSettings.js";
@@ -1034,6 +1035,7 @@ const Main = ({
       <PromptLimitNotice />
       <FallbackSwitchNotice />
       <AgentWaitingNotice />
+      {playerCountry ? <DefeatScreen country={playerCountry} /> : null}
     </>
   );
 };

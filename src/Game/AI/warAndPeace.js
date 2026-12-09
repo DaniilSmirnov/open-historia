@@ -45,6 +45,7 @@ import { diffGameDays } from "../../runtime/gameDates.js";
 import { applyCountryStatPatchToWorld, applyEventImpactsToWorld } from "../../runtime/gameState.js";
 import {
   TERRITORY_AS_HELD,
+  TREATY_WAYS,
   clampTerms,
   describeTerms,
   normalizePeaceOffers,
@@ -73,6 +74,7 @@ import { middleFundingPerHead } from "../../runtime/militaryFunding.js";
 import { warSettingsOf } from "../../runtime/warSettings.js";
 import { applyWarUpdates } from "./nativeWarLedger.js";
 import { annexationImpacts, regionOwnerNow, regionsHeldBy } from "../../runtime/gmAnnex.js";
+import { imposeCapitulations, recordFallenPlayers } from "./capitulation.js";
 
 const clean = (value, most = 160) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, most).trim();
 const fold = (value) => clean(value).toLowerCase();
@@ -372,7 +374,7 @@ export const makePeace = (world, { warId = "", from = "", to = "", terms = null,
     limit: Infinity,
   }).world;
   const [sideA, sideB] = sidesOf(war);
-  const treaty = { id: `treaty:${clean(warId)}:${clean(date)}`, warId: clean(warId), title: clean(war.title) || clean(warId), date: clean(date), round: turn, from: clean(from), to: clean(to), sides: [sideA, sideB], terms: read, by: ["offer", "proposal", "settled"].includes(by) ? by : "offer" };
+  const treaty = { id: `treaty:${clean(warId)}:${clean(date)}`, warId: clean(warId), title: clean(war.title) || clean(warId), date: clean(date), round: turn, from: clean(from), to: clean(to), sides: [sideA, sideB], terms: read, by: TREATY_WAYS.includes(by) ? by : "offer" };
   return {
     ...next,
     reparations: normalizeReparations([...list(next.reparations), ...reparationsOf(read, { warId, date })]),
@@ -548,6 +550,9 @@ export const turnWarAndPeace = ({ world = {}, baseWorld = {}, days = 0, date = "
     if (accepts) next = { ...next, peaceOffers: normalizePeaceOffers(list(next.peaceOffers).map((offer) => (offer?.id === accepts ? { ...offer, status: "accepted", answeredRound: turn } : offer))) };
   }
   next = endWarsOnPuppets(next, { date, round: turn });
+  // A player beaten in a war is made to capitulate; one with no land left has fallen (capitulation.js).
+  next = imposeCapitulations(next, { players, held: holdings, date, round: turn, regions });
+  next = recordFallenPlayers(next, { players, held: holdings, date, round: turn });
   next = endConqueredWars(next, { held: holdings, date, round: turn });
   next = { ...next, peaceOffers: withTurnPeaceOffers(next.peaceOffers, { wars: next.wars, round: turn }) };
   return next;

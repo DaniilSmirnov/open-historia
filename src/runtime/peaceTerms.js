@@ -656,9 +656,10 @@ export const describeReparation = (entry) => {
 // world.peaceTreaties: the last peaces made on terms, for the story to tell and the game to show.
 //   { id, warId, title, date, round, from, to, sides: [[names], [names]], terms, by }
 //   by   how it came about: "offer" (a person took one), "proposal" (a person's
-//        own terms were taken), "settled" (two countries nobody plays)
+//        own terms were taken), "settled" (two countries nobody plays),
+//        "capitulation" (a beaten player made to, Game/AI/capitulation.js)
 export const TREATIES_KEPT_MOST = 12;
-export const TREATY_WAYS = Object.freeze(["offer", "proposal", "settled"]);
+export const TREATY_WAYS = Object.freeze(["offer", "proposal", "settled", "capitulation"]);
 export const normalizePeaceTreaties = (value) => {
   const kept = new Map();
   for (const raw of list(value)) {

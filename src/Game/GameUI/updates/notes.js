@@ -54,6 +54,23 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // The game could not be lost: a beaten player is now made to capitulate, and a country with no land has fallen
+    // (Game/AI/capitulation.js, GameUI/defeatScreen.jsx).
+    id: "2026-12-capitulation-defeat",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Wars can be lost",
+        items: [
+          "When an enemy has taken most of your land and still holds firm, it can force you to capitulate: the war ends, it keeps what it took, and you pay reparations.",
+          "If your country loses all of its land, it has fallen, and a screen tells you so.",
+          "Your game is never deleted: after a defeat you can play on, watch the world go on, or go back to the main menu.",
+        ],
+      },
+    ],
+  },
+  {
     // Difficulty decided whether orders worked, so it outweighed the player's plan (the fork's owner, 2026-12-09).
     id: "2026-12-difficulty-sets-rivals",
     kind: "minor",
