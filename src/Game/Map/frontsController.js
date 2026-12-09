@@ -175,6 +175,9 @@ export const getFrontTargets = () => {
 // these, not a reveal's).
 export const getBattlefields = () => battlefields;
 
+// The list the map shows: a reveal's, or the world's own.
+export const getShownBattlefields = () => shown();
+
 // A formation that has gone to a battlefield is drawn there, among its troops,
 // and not as a counter of its own. One whose battlefield is no longer being
 // fought over is a counter again whatever its mark says.

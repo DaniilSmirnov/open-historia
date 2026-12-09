@@ -64,6 +64,7 @@ import { currentMapMeasure } from "../../runtime/mapMeasure.js";
 import { convoysOf, enemiesOf, fleetsOf } from "../../runtime/naval/fleetOps.js";
 import { sendAirStrikeOp, sendFleetOp, sendFortifyOp, sendWarRoomOp } from "../../runtime/warRoomWrites.js";
 import { eraSettingOf, warSettingsOf, warfareOf } from "../../runtime/warSettings.js";
+import { useWorldAtClock } from "./clockWorld.js";
 import { ADVISOR_SLIDE } from "./advisorSlide.js";
 import { placeName, playerFronts } from "./warRoomData.js";
 import { FleetsList, FleetsPlate } from "./warRoomFleets.jsx";
@@ -216,7 +217,8 @@ const WarRoomPanel = ({ open, onClose, width, onResize, onResizeEnd }) => {
   // (Read through the hook so that a switch thrown in the game's settings is seen.)
   useActiveFeatures();
   const espionage = isActiveFeatureEnabled("espionage");
-  const world = useRuntimeState("world", selectWorld);
+  // In real time, the world as the clock sees it, not the month's end (clockWorld.js).
+  const world = useWorldAtClock(useRuntimeState("world", selectWorld));
   const game = useRuntimeState("game", selectGame);
   const { activeGame } = useLibraryState();
   const turnRunning = useTurnRunning(open);

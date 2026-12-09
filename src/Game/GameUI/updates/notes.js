@@ -54,6 +54,21 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // Real time showed the end of the month in Statistics and the War Room (the fork's owner, 2026-12-09).
+    id: "2026-12-real-time-no-spoilers",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "No peeking at the end of the month",
+        items: [
+          "While Real time plays a month, Statistics and the War Room now show the world as it stands on the clock's date.",
+          "Figures, troops and fronts you could not know yet no longer appear before the clock reaches them.",
+        ],
+      },
+    ],
+  },
+  {
     // Real time had no auto-pause: a war on the player or a lost region passed while the clock ran.
     id: "2026-12-real-time-autopause",
     kind: "minor",

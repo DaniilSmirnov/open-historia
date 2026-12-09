@@ -342,8 +342,19 @@ const publish = ({ force = false } = {}) => {
 
 export const getWorldStateSnapshot = () => effectiveState();
 
+// The staged world a reveal shows in place of the saved one (null when none),
+// and a way to hear when it changes: the panels beside the map follow it.
+export const getWorldStateOverride = () => overrideState;
+const overrideListeners = new Set();
+export const onWorldStateOverride = (listener) => {
+  overrideListeners.add(listener);
+  return () => { overrideListeners.delete(listener); };
+};
+
 export const setWorldStateOverride = (next) => {
+  const before = overrideState;
   overrideState = next && typeof next === "object" ? next : null;
+  if (before !== overrideState) for (const listener of [...overrideListeners]) listener(overrideState);
   recordMapTrace("world-store:override", { active: Boolean(overrideState) });
   publish();
 };
