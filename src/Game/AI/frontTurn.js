@@ -1098,8 +1098,8 @@ const NOTE_TEXT = {
   "too-many-battlefields": () => "No more battlefields can be open at once, so a front that should have opened did not. It opens when another closes.",
   tempo: () => "The fronts stopped moving for the rest of the period: this scenario's ceiling on how fast the map may change was reached.",
   "transport-refused": (notes) => `${one(notes, "detail") ? "A transporter was" : "Transporters were"} not sent (${quoted(notes, "detail")}). One is sent to a place on the map that its kind can reach (a ship to a coast, rail through land its side holds): by a side at war, or in peace to another country's land, which is an attack on it.`,
-  "capture-failed": (notes) => notes.slice(0, 4).map((note) => `${clean(note?.taker)} could not take ${clean(note?.region) || "a region"}: too few of its troops near`).join("; ")
-    + ". A region is taken only where enough of the taker's troops stand near it, more for a larger region: move them up first, in an earlier event.",
+  "capture-failed": (notes) => notes.slice(0, 4).map((note) => `${clean(note?.taker)} could not take ${clean(note?.region) || "a region"}: ${note?.why === "outmatched" ? "the defenders there outweigh its troops near" : "too few of its troops near"}`).join("; ")
+    + ". A region on a front is taken only where enough of the taker's troops stand near it, more for a larger region, and only where they outweigh the defenders standing in it; handing it over as a transfer while the war goes on is weighed the same. Move troops up and fight for it first, in an earlier event.",
   closed: (notes) => `${one(notes, "battlefield") ? "A battlefield" : "Battlefields"} closed (${quoted(notes, "battlefield")}): the fighting there is over. Land a side still holds there that is not its own stays occupied until an event settles it.`,
 };
 
@@ -1697,9 +1697,11 @@ export const runTurnFronts = async ({
   const kept = failedCaptures.length === 0 ? list : list.map((event) => {
     const failed = failedCaptures.filter((note) => clean(note.ref) === clean(event?.id));
     if (failed.length === 0 || !isRecord(event?.impacts)) return event;
-    const ops = asArray(event.impacts.regionControlOps).filter((op) => !failed.some((note) => clean(op?.regionId) === clean(note.regionId)
-      && fold(nameOf(op?.toCode)) === fold(note.taker)));
-    return { ...event, impacts: { ...event.impacts, regionControlOps: ops } };
+    const keep = (op) => !failed.some((note) => clean(op?.regionId) === clean(note.regionId) && fold(nameOf(op?.toCode)) === fold(note.taker));
+    const ops = asArray(event.impacts.regionControlOps).filter(keep);
+    // (And a transfer across a live front the engine weighed as a capture and refused, engine.js handedAcrossFront.)
+    const transfers = Array.isArray(event.impacts.regionTransfers) ? { regionTransfers: event.impacts.regionTransfers.filter(keep) } : {};
+    return { ...event, impacts: { ...event.impacts, regionControlOps: ops, ...transfers } };
   });
 
   // Each change of hands rides on an event of its war that tells its place; what none tells, the engine tells

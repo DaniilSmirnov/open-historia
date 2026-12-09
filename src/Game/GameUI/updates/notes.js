@@ -54,6 +54,23 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // A region the story said was taken, or handed over while its war went on, could take what the front engine
+    // would not, and so got round the difficulty (runtime/fronts/engine.js captureRefused, handedAcrossFront).
+    id: "2026-12-story-follows-the-front",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "The story fights for the front",
+        items: [
+          "On a front still being fought, a region now changes hands in the story only where the taker's troops near it outweigh its defenders.",
+          "The difficulty counts in that weighing, so the harder levels can no longer be got round by a story that simply says a region was taken.",
+          "Land handed over while the war goes on is weighed the same way; a ceasefire or a peace still hands it over as agreed.",
+        ],
+      },
+    ],
+  },
+  {
     // The real-time clock outran the writing at the faster speeds and stood on "waiting for the AI"
     // (runtime/realTimeClock.js pacedDayMs): it now slows to arrive as the next period lands.
     id: "2026-12-real-time-pacing",

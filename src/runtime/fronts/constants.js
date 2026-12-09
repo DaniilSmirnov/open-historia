@@ -252,6 +252,12 @@ export const REINFORCE_ORDER = "reinforce";
 export const STORY_TAKER_KM2 = 4000;
 export const STORY_TAKERS_MOST = 8;
 export const STORY_TAKER_REACH_KM = 150;
+// And on a front, a region the other side's troops stand in is taken by the
+// story only where the taker's troops in and near it outweigh them in a fight
+// (engine.js captureRefused): what they would attack with against what the
+// defenders would hold with, the difficulty's edge (handicap.js) on both, at
+// least this many times over. A story cannot take what the battle could not.
+export const STORY_CAPTURE_ODDS = 1;
 // { least, most } for a region of so many km².
 export const takersFor = (areaKm2) => {
   const area = Number(areaKm2) > 0 ? Number(areaKm2) : 0;

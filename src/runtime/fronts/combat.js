@@ -85,11 +85,11 @@ const terrainDefence = (speed) => 1 + Math.min(0.8, Math.max(0, 1 - speed)) * TE
 // attacker comes at its front, where its works count.
 // (And what the day makes of it, dawn.js: 1 with no newer mechanic on.)
 // (Its works: battle.works, the stronger ones of Wars and Fronts Pt.2 where dawn.js set them.)
-const defensivePower = (battle, side, troop, front = true) =>
+export const defensivePower = (battle, side, troop, front = true) =>
   troop.strength * TROOP_DEFENCE[troop.kind] * (!front ? 1 : troop.dug ? (battle.works ? battle.works.defence : DUG_IN_DEFENCE) : 1 + troop.dig)
   * battle.quality[side] * battle.edge[side].power * troop.supply * (troop.pocket ? POCKET_DEFENCE : 1) * troop.guard;
 // And in attack.
-const offensivePower = (battle, side, troop) =>
+export const offensivePower = (battle, side, troop) =>
   troop.strength * TROOP_ATTACK[troop.kind] * battle.quality[side] * battle.edge[side].power * troop.supply * (troop.pocket ? POCKET_ATTACK : 1) * troop.punch;
 
 // ---- who is near whom ----------------------------------------------------------

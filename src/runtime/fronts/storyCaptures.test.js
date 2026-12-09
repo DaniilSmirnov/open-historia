@@ -70,10 +70,33 @@ test("a region too far from the taker's troops is not taken: nothing moves, and 
   assert.equal(result.flips.some((flip) => flip.regionId === "r7-2" && flip.to === "Aland"), false, "the region was not handed over");
   assert.equal(liveAt(after, aland).filter(far).length, 0, "nobody of Aland's went there");
   assert.equal(liveAt(after, borduria).length, liveAt(record, borduria).length, "Borduria lost nobody");
-  // A region handed over by other means than an army (a treaty) goes over whoever stands near.
-  const ceded = run(small(), { battlefields: [record], days: 1, moments: [{ day: 1, type: "control", regionId: "r7-2", to: "Aland", ref: "e1" }] });
+  // Handed over as a transfer while the war goes on, it is a capture by another name, and is refused the same.
+  const handed = run(small(), { battlefields: [record], days: 1, moments: [{ day: 1, type: "control", regionId: "r7-2", to: "Aland", ref: "e1" }] });
+  assert.deepEqual(handed.notes.filter((note) => note.kind === "capture-failed").map((note) => [note.taker, note.regionId]), [["Aland", "r7-2"]]);
+  assert.equal(handed.flips.some((flip) => flip.regionId === "r7-2" && flip.to === "Aland"), false);
+  // A region handed over by a treaty that stops the fighting goes over whoever stands near.
+  const ceded = run(small(), { battlefields: [record], days: 1, moments: [
+    { day: 1, type: "war", op: "ceasefire", warId: "war-1" },
+    { day: 1, type: "control", regionId: "r7-2", to: "Aland", ref: "e1" },
+  ] });
   assert.equal(ceded.notes.filter((note) => note.kind === "capture-failed").length, 0);
 });
+
+test("the story cannot take what the battle could not: defenders the difficulty favours hold a region against an even taker", () => {
+  // On Impossible, Borduria fights the player's Aland with a much stronger edge: the same capture that goes through
+  // on Medium is refused, so a story cannot get round the difficulty by telling a capture instead of fighting for it.
+  const medium = run(small(), { players: ["Aland"], difficulty: "medium" });
+  const [even] = medium.battlefields;
+  const fair = run(small(), { battlefields: [even], days: 1, players: ["Aland"], difficulty: "medium", moments: [capture("r4-2", "Aland")] });
+  assert.equal(fair.notes.filter((note) => note.kind === "capture-failed").length, 0, "even terms: taken");
+  const hard = run(small(), { battlefields: [even], days: 1, players: ["Aland"], difficulty: "impossible", moments: [capture("r4-2", "Aland")] });
+  assert.deepEqual(hard.notes.filter((note) => note.kind === "capture-failed").map((note) => [note.taker, note.regionId, note.why]), [["Aland", "r4-2", "outmatched"]]);
+  assert.equal(hard.flips.some((flip) => flip.regionId === "r4-2" && flip.to === "Aland"), false, "the region was not handed over");
+  // The side the difficulty favours takes it all the same: its edge is on its side of the scale.
+  const theirs = run(small(), { battlefields: [even], days: 1, players: ["Borduria"], difficulty: "impossible", moments: [capture("r4-2", "Aland")] });
+  assert.equal(theirs.notes.filter((note) => note.kind === "capture-failed").length, 0);
+});
+
 
 test("a larger region takes more of the taker's troops", () => {
   const [record] = run(large()).battlefields;
