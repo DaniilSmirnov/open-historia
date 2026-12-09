@@ -54,6 +54,23 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // In a game played in Russian an event that said a town was taken ("взяли Белград") left the map as it was, and
+    // an order to annex was not followed (AI/narratedCapture.js, AI/orderedAnnexations.js read English only).
+    id: "2026-12-russian-captures",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "The map follows a story told in Russian",
+        items: [
+          "In a game played in Russian, a town an event says was taken now changes hands on the map, as it already did in English.",
+          "An annexation the story tells in Russian, or that you order in Russian, now moves the land it names.",
+          "The names of places are recognised in any of their Russian forms, and when the map spells them in Latin letters.",
+        ],
+      },
+    ],
+  },
+  {
     // Real time threw away the month written ahead for any change to the save (a Rostra post, a goal, a GM edit).
     id: "2026-12-real-time-keep-month",
     kind: "minor",
