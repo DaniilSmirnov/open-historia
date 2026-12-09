@@ -58,11 +58,17 @@ test("a short jump stays a single segment", () => {
 // asked for five to seven until 2026-09-26.
 test("a period asks for as many events as it holds", () => {
   assert.deepEqual(eventCountRangeForDays(0.25), [1, 2]);
-  assert.deepEqual(eventCountRangeForDays(7), [3, 6]);
-  assert.deepEqual(eventCountRangeForDays(30), [10, 15]);
-  assert.deepEqual(eventCountRangeForDays(90), [16, 22]);
-  assert.deepEqual(eventCountRangeForDays(180), [22, 30]);
+  assert.deepEqual(eventCountRangeForDays(7), [3, 4]);
+  assert.deepEqual(eventCountRangeForDays(30), [12, 17]);
+  assert.deepEqual(eventCountRangeForDays(90), [18, 25]);
+  assert.deepEqual(eventCountRangeForDays(180), [24, 32]);
   assert.deepEqual(eventCountRangeForDays(365), [28, 36]);
+});
+
+// Events per day stay in one band for week-to-month skips.
+test("event density per day is similar across short skips", () => {
+  const perDay = (d) => eventCountRangeForDays(d)[1] / d;
+  assert.ok(perDay(7) / perDay(30) < 1.5, "7-day density close to 30-day density");
 });
 
 // Three quarters should ask for about what one nine-month call asked for: each

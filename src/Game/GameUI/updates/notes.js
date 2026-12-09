@@ -54,6 +54,20 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    id: "2026-12-even-event-pace",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "The same pace for every skip",
+        items: [
+          "A week of skipping no longer feels busier than a month: the number of events per day is now about the same for short skips.",
+          "Longer skips and the fast speeds of real time still bring more events, up to what one chronicle can hold.",
+        ],
+      },
+    ],
+  },
+  {
     // "Failed: GM transaction is no longer valid: $.countryStatPatches[0].country could not resolve existing polity"
     // (the fork's owner, 2026-12-04): a polity keyed in Cyrillic folded to an empty identity (runtime/polityIdentity.js,
     // ownerNames.js), so the Stats patch the preview stored under its own key failed at Apply.

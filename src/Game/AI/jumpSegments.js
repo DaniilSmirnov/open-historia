@@ -61,10 +61,16 @@ export const planJumpSegments = (dateStep) => {
 // write well.
 export const eventCountRangeForDays = (days) => {
   if (days < 1) return [1, 2];   // sub-day skip (e.g. 6 hours)
-  if (days <= 7) return [3, 6];
-  if (days <= 31) return [10, 15];
-  if (days <= 92) return [16, 22];
-  if (days <= 184) return [22, 30];
+  // Up to a month the density is the same per day (about 0.4 to 0.55 events),
+  // so a week of skips does not read noisier than a month: seven days used to
+  // ask for three to six, thirty for ten to fifteen. Past a month one answer can
+  // only write so much, so the count keeps growing but flattens out.
+  if (days <= 31) {
+    const min = Math.max(3, Math.round(days * 0.4));
+    return [min, Math.max(min + 1, Math.round(days * 0.55))];
+  }
+  if (days <= 92) return [18, 25];
+  if (days <= 184) return [24, 32];
   return [28, 36];
 };
 
