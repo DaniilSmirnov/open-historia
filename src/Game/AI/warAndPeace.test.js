@@ -152,6 +152,29 @@ test("a person puts terms of their own, and they wait, open, for the enemy's lea
   assert.deepEqual(offered.world.peaceOffers.map((offer) => [offer.from, offer.to, offer.source]), [["Borduria", "Aland", "chat"]]);
 });
 
+test("a leader cannot be talked in the chat into more than the war has won", () => {
+  // Borduria has lost three of its ten regions, and taken nothing.
+  const put = (terms, extra = {}) => proposePeace(world(extra), { warId: "war-1", from: "Aland", terms, players: ["Aland"], date: "1915-01-10", round: 8 }).world;
+  const answer = (state, verdict) => answerPeaceProposal(state, { from: "Borduria", to: "Aland", verdict, players: ["Aland"], date: "1915-01-12", round: 8 });
+  for (const terms of [
+    { territory: TERRITORY_AS_HELD, annexed: { country: "Borduria", by: "Aland" } },
+    { territory: TERRITORY_AS_HELD, puppet: { subject: "Borduria", overlord: "Aland" } },
+    { territory: TERRITORY_AS_HELD, reparations: { payer: "Borduria", receiver: "Aland", share: 0.1, years: 20 } },
+  ]) {
+    const said = answer(put(terms), { verdict: "accept" });
+    assert.deepEqual([said.outcome, said.reason, war(said.world).status, said.world.peaceOffers[0].status], ["declined", "beyond the war", "active", "declined"], JSON.stringify(terms));
+  }
+  // What the war has won is still the leader's to give.
+  assert.equal(answer(put({ territory: TERRITORY_AS_HELD }), { verdict: "accept" }).outcome, "peace");
+  // Nor does it offer away its own country in a counter.
+  const counter = answer(put({ territory: TERRITORY_AS_HELD }), { verdict: "counter", terms: { territory: TERRITORY_AS_HELD, puppet: { subject: "Borduria", overlord: "Aland" } } });
+  assert.deepEqual([counter.outcome, counter.reason, counter.world.peaceOffers.filter((offer) => offer.status === "open").length], ["declined", "beyond the war", 0]);
+  assert.equal(answer(world(), { verdict: "offer", terms: { territory: TERRITORY_RESTORED, annexed: { country: "Borduria", by: "Aland" } } }).reason, "beyond the war");
+  // Overrun and spent, it may give much more.
+  const spent = { regionOwnershipOverrides: { ...regions("a", "Aland", 10), b1: "Borduria", ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`b${i + 2}`, "Aland"])), ...regions("c", "Cisland", 4) }, regionSovereigntyOverrides: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`b${i + 2}`, "Borduria"])), warWeariness: [{ country: "Borduria", value: 95 }] };
+  assert.equal(answer(put({ territory: TERRITORY_AS_HELD, puppet: { subject: "Borduria", overlord: "Aland" } }, spent), { verdict: "accept" }).outcome, "peace");
+});
+
 const turn = (state, extra = {}) => turnWarAndPeace({ world: state, baseWorld: state, days: 30, date: "1915-02-01", round: 9, players: ["Aland"], fronts: null, ...extra });
 
 test("a turn moves weariness, and nobody offers peace or settles a war unless the skip says so", () => {

@@ -43,10 +43,11 @@
 //   a treaty        two countries nobody plays make peace when the skip says
 //                   they did (treatyFromSkip)
 //
-// The figures below (standingOf, termsWorth, wouldAccept, termsOffered) no
-// longer decide anything: they are what the game reckons the terms are worth
-// to a country, told to the model beside its war's other figures
-// (AI/warStatsPrompt.js), whose decision it stays.
+// The figures below (standingOf, termsWorth, wouldAccept, termsOffered) are
+// what the game reckons the terms are worth to a country, told to the model
+// beside its war's other figures (AI/warStatsPrompt.js), whose decision it
+// stays; but within a bound (withinReach): terms in a chat beyond what the
+// war has won are never carried out, whatever a leader is talked into.
 //
 // REPARATIONS are paid turn by turn out of the payer's economy: on the
 // backend of its sheet (runtime/statsBackend.js) the payer's public debt
@@ -206,6 +207,23 @@ export const wouldAccept = ({ terms, country = "", standing = 0, weariness = 0 }
   const weary = within(figure(weariness), 0, 100) / 100;
   const hopes = within(figure(standing), -1, 1) + PEACE_HOPE * (1 - 2 * weary);
   return worth >= hopes - 1e-9;
+};
+
+// How much worse than its own reckoning (wouldAccept) a leader may still be
+// talked into in a chat: diplomacy buys a little, never more.
+export const PEACE_PERSUASION = 0.25;
+
+// Whether terms are within what the war has won the other side, for the
+// country that would give them: the hard bound on a leader's word in a chat
+// (AI/warAndPeace.js answerPeaceProposal). A leader may accept or offer terms
+// somewhat worse than wouldAccept's line, but no leader is talked into a
+// puppet, an annexation or ground the war never took: the model's yes is
+// carried out only within this bound.
+export const withinReach = ({ terms, country = "", standing = 0, weariness = 0 } = {}) => {
+  const worth = termsWorth(terms, country, standing);
+  const weary = within(figure(weariness), 0, 100) / 100;
+  const hopes = within(figure(standing), -1, 1) + PEACE_HOPE * (1 - 2 * weary);
+  return worth >= hopes - PEACE_PERSUASION - 1e-9;
 };
 
 // Names in a list: "A", "A and B", "A, B and C".

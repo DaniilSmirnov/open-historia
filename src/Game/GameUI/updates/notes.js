@@ -54,6 +54,22 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // An enemy leader could be talked in the chat into any peace, even annexing or puppeting itself.
+    id: "2026-12-peace-within-the-war",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Peace follows the battlefield",
+        items: [
+          "Enemy leaders can no longer be talked in the chat into a peace their war does not justify.",
+          "Terms that ask for far more than you have won, such as a country's annexation or its surrender as your puppet while it still holds out, are turned down whatever its leader says.",
+          "Win the ground first, and wear the enemy down: the more it has lost, the more it will give.",
+        ],
+      },
+    ],
+  },
+  {
     // Real time: an order given mid-month only counts from the next period, and the bar never said when.
     id: "2026-12-real-time-orders-date",
     kind: "minor",

@@ -55,9 +55,12 @@ import {
   openOfferBetween,
   reparationsDue,
   reparationsOf,
+  standingOf,
   treatyFromSkip,
+  warBetween,
   withOffer,
   withTurnPeaceOffers,
+  withinReach,
 } from "../../runtime/peaceTerms.js";
 import { startingWearinessOf } from "../../runtime/militaryStats.js";
 import { landWeightsOf } from "../../runtime/militaryPower.js";
@@ -712,12 +715,20 @@ export const proposePeace = (world, { warId = "", from = "", terms = null, playe
 // Returns { world, outcome, reason }: outcome "peace" | "declined" | "offered" | "", `reason` when nothing was done.
 export const answerPeaceProposal = (world, { from = "", to = "", verdict = null, players = [], date = "", round = 0, chatId = "", messageId = "", regions = [] } = {}) => {
   const word = clean(verdict?.verdict).toLowerCase();
+  // The leader's word is carried out only within what the war has won the other side (peaceTerms.js withinReach).
+  const reachable = (terms, warId) => {
+    const war = list(world?.wars).find((entry) => clean(entry?.id) === clean(warId)) ?? warBetween(world?.wars, from, to);
+    if (!war) return true;
+    return withinReach({ terms, country: from, standing: standingOf(groundReader(world)(war.id, from)), weariness: wearinessOf(world?.warWeariness, from) });
+  };
   const turn = Math.max(1, Math.round(figure(round)));
   const open = openOfferBetween(world?.peaceOffers, from, to);
   const put = open && fold(open.from) === fold(to) && fold(open.to) === fold(from) ? open : null;
   const marked = (offers, status) => normalizePeaceOffers(list(offers).map((entry) => (entry?.id === put.id ? { ...entry, status, answeredRound: turn } : entry)));
   if (word === "accept") {
     if (!put) return { world, outcome: "", reason: "nothing put" };
+    // Talked into more than the war has won: the terms are turned down, whatever was said.
+    if (!reachable(put.terms, put.warId)) return { world: { ...world, peaceOffers: marked(world.peaceOffers, "declined") }, outcome: "declined", reason: "beyond the war" };
     const made = makePeace(world, { warId: put.warId, from: put.from, to: put.to, terms: put.terms, date, round, by: "proposal", regions });
     if (made === world) return { world, outcome: "", reason: "no-war" };
     return { world: { ...made, peaceOffers: marked(made.peaceOffers, "accepted") }, outcome: "peace", reason: "" };
@@ -729,6 +740,7 @@ export const answerPeaceProposal = (world, { from = "", to = "", verdict = null,
   if (word === "counter" || word === "offer") {
     // A counter turns down what was put and offers other terms; an offer is made fresh.
     const base = put ? { ...world, peaceOffers: marked(world.peaceOffers, "declined") } : world;
+    if (!reachable(verdict?.terms, "")) return put ? { world: base, outcome: "declined", reason: "beyond the war" } : { world, outcome: "", reason: "beyond the war" };
     const made = offerPeace(base, { from, to, terms: verdict?.terms, players, date, round, source: put ? "counter" : "chat", chatId, messageId });
     if (!made.offer) return put ? { world: base, outcome: "declined", reason: made.reason } : { world, outcome: "", reason: made.reason };
     return { world: made.world, outcome: "offered", reason: "" };
