@@ -87,7 +87,8 @@ const builtOnDemand = new Set([
 ]);
 
 const demandFilteredTasks = new Set(
-  [...gameplaySource.matchAll(/buildTemplateVariables\([^)]*?taskKey: ([^,}]+)/g)].flatMap((match) => quotedWords(match[1])),
+  // (The time skip names its options first, to build a later segment's again from them.)
+  [...gameplaySource.matchAll(/(?:buildTemplateVariables\(|const variableOptions = )[^)]*?taskKey: ([^,}]+)/g)].flatMap((match) => quotedWords(match[1])),
 );
 
 // Task -> the variables its appended directives read.

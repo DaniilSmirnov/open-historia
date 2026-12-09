@@ -16794,6 +16794,34 @@ const frontOrderCall = (context) => {
   };
 };
 
+// The world a later segment of a long skip is shown: the ledgers as the
+// segments in hand left them (state.ledgerWorld), with every event those
+// segments wrote applied to it — territory, units, structures, stats. A working
+// copy for the prompt and the lookups only: it is never saved, and the round is
+// still applied once, from the world it began on (finishTimelineJump). Without
+// it a third segment was shown the map and the figures of the round's first
+// day, with forty lines of story as its only word on what had changed since.
+// Null where there is nothing to apply, or where applying it fails: the segment
+// is then told the world as it stood, with the territory list beside it, as before.
+const segmentWorldFor = (context, state) => {
+  const events = normalizeArray(state.generatedSoFar)
+    .map((entry, index) => normalizeGeneratedEvent({ ...entry, source: entry?.source || "ai" }, index))
+    .filter(Boolean);
+  if (!events.length) return null;
+  try {
+    return applyEventImpactsToWorld({
+      colors: context.baseColors,
+      events,
+      world: state.ledgerWorld || context.bundle.world,
+      motion: { originDate: context.originDate, round: (Number(context.bundle.game?.round) || 1) + 1, tick: 0 },
+      round: (Number(context.bundle.game?.round) || 1) + 1,
+    }).world;
+  } catch (error) {
+    console.warn("[ai] the world could not be advanced between segments; the next one is shown the round's first day.", error?.message || error);
+    return null;
+  }
+};
+
 const runJumpSegments = async ({ context, onEvents, onProgress, signal, state }) => {
   const {
     bundle,
@@ -16940,13 +16968,26 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
       // it (ledgers and storylines) plus the events generated so far, and
       // returns the attention/exploration analysis this segment is validated
       // against and the live context the model is shown. CPU only, in a worker.
+      // A later segment reads the world as the earlier ones left it (segmentWorldFor).
+      const advancedWorld = segmentIndex > 0 ? segmentWorldFor(context, state) : null;
       const segmentBundle = {
         actions: bundle.actions,
         chats: bundle.chats,
         events: normalizeEvents([...normalizeArray(bundle.events), ...state.generatedSoFar]),
         game: { ...bundle.game, gameDate: state.segmentOrigin },
-        world: ledgerWorld,
+        world: advancedWorld || ledgerWorld,
       };
+      // And its map, units and figures are built again from that world, with
+      // the same options the skip's first build had: nothing else moves.
+      let advancedVariables = null;
+      if (advancedWorld && context.variableOptions) {
+        try {
+          advancedVariables = await buildTemplateVariables({ ...bundle, world: advancedWorld }, context.variableOptions);
+          if (variables?.frontsForecast) advancedVariables.frontsForecast = variables.frontsForecast;
+        } catch (error) {
+          console.warn("[ai] the prompt could not be rebuilt from the advanced world; the segment is shown the round's first day.", error?.message || error);
+        }
+      }
       // The regions it names, by name (a plain object: it goes to the worker).
       const directorRegionNamer = await promptRegionNamer(ledgerWorld);
       const directorRegionNames = Object.fromEntries(directorRegionIds(ledgerWorld)
@@ -16979,7 +17020,7 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
       // wins where they overlap (docs/adr/0003).
       const segmentShares = combinedShares({ focus: focusContext.focus, worldShare: direction?.worldShare });
       const segmentVariables = {
-        ...variables,
+        ...(advancedVariables || variables),
         covertOperations: segmentIndex === 0 ? covertBrief : "",
         covertHiddenTargets,
         playerFocusWorldShare: segmentShares.world,
@@ -17136,6 +17177,7 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
           targetDate,
           segmentTargetDate: segmentTarget,
           priorEvents: state.generatedSoFar,
+          worldAdvanced: Boolean(advancedVariables),
         }), buildScriptedEventsInstruction(scriptedBeats, { language: scriptedLanguage }), buildScriptedImpactsInstruction(scriptedBeats), scriptedPoliticalInstruction, WRITING_REMINDER].filter(Boolean).join("\n\n"),
         validatePayload: withReceiptDraft(async (candidate, { attempt = 1, finalAttempt } = {}, draft) => {
           // Shape-of-story problems (event count, stray dates) are STRICT while a
@@ -18428,7 +18470,7 @@ export const simulateTimelineJump = async ({ days, mode = "jump", onEvents, onPr
     findRelatedForSkip(bundle, { campaignId: activeCampaignId() }),
     findPastTalks(bundle),
   ]);
-  const variables = await buildTemplateVariables(bundle, {
+  const variableOptions = {
     lookups: true,
     relatedEvents,
     pastTalks,
@@ -18439,7 +18481,8 @@ export const simulateTimelineJump = async ({ days, mode = "jump", onEvents, onPr
     historicalAnchorMaxChars: WORLD_SIMULATION_HISTORICAL_ANCHOR_MAX_CHARS,
     historicalAnchorMaxItems: WORLD_SIMULATION_HISTORICAL_ANCHOR_MAX_ITEMS,
     targetDate,
-  });
+  };
+  const variables = await buildTemplateVariables(bundle, variableOptions);
   // The land war of the period is fought BEFORE its story is asked for
   // (frontApply.js forecastTurnFronts): the engine is run over the days the
   // skip covers, under the orders that already stand, and what came of it goes
@@ -18512,6 +18555,9 @@ export const simulateTimelineJump = async ({ days, mode = "jump", onEvents, onPr
     segmentDays,
     targetDate,
     variables: frontsForecast ? { ...variables, frontsForecast } : variables,
+    // What built them, so a later segment's can be built again from the world
+    // the earlier segments left (runJumpSegments, segmentWorldFor).
+    variableOptions,
     // Settings, AI: "Stop when my events fail" (playerTurnFailures.js). Read
     // once, at the start, so a toggle mid-skip does not change the skip.
     stopOnPlayerFailures: getMapSetting(MAP_SETTING_KEYS.stopOnPlayerFailures),

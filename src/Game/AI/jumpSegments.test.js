@@ -308,3 +308,30 @@ test("a later segment is told the territory the earlier ones changed, the latest
   const quiet = buildSegmentInstruction({ segmentIndex: 1, segmentCount: 2, minEvents: 3, maxEvents: 6, priorEvents: [{ title: "Quiet" }] });
   assert.doesNotMatch(quiet, /Territory Already Changed/, "nothing changed, nothing said");
 });
+
+test("a later segment shown the world the earlier ones left is told its map is current, not the round's first day", () => {
+  const prior = [{ title: "Fall of Kassala", impacts: { regionControlOps: [{ op: "control", regionName: "Kassala", toCode: "Italy" }] } }];
+  const text = buildSegmentInstruction({
+    segmentIndex: 1, segmentCount: 2, minEvents: 3, maxEvents: 6,
+    durationLabel: "6 months", segmentDurationLabel: "3 months",
+    originDate: "1936-01-01", targetDate: "1936-07-01", segmentTargetDate: "1936-07-01",
+    priorEvents: prior, worldAdvanced: true,
+  });
+  assert.match(text, /\[Territory Already Changed This Round\]\nThe map, units and records above already show the world as the earlier segments of this round left it\./);
+  assert.doesNotMatch(text, /as it stood when this round began/);
+  assert.match(text, /- Kassala: now held by Italy/);
+  assert.match(text, /\[What Has Already Happened This Round\]/, "the story so far still rides along");
+});
+
+test("the skip builds each later segment's prompt from the world the earlier segments left", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("./gameplay.js", import.meta.url), "utf8");
+  const loop = source.slice(source.indexOf("const runJumpSegments = async"));
+  assert.match(source, /const segmentWorldFor = \(context, state\) =>[\s\S]*?applyEventImpactsToWorld\(/);
+  assert.match(loop, /segmentIndex > 0 \? segmentWorldFor\(context, state\) : null/);
+  assert.match(loop, /world: advancedWorld \|\| ledgerWorld/);
+  assert.match(loop, /buildTemplateVariables\(\{ \.\.\.bundle, world: advancedWorld \}, context\.variableOptions\)/);
+  assert.match(loop, /\.\.\.\(advancedVariables \|\| variables\)/);
+  assert.match(loop, /worldAdvanced: Boolean\(advancedVariables\)/);
+  assert.match(source, /variableOptions,\n/, "the skip keeps the options its prompt was built with");
+});

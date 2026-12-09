@@ -54,6 +54,21 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // A long skip written in parts showed its later parts the map and figures of the skip's first day.
+    id: "2026-12-long-skip-current-map",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Long skips keep track of the world",
+        items: [
+          "A long time skip written in several parts now shows each part the map, troops and figures as the earlier parts left them.",
+          "Cities taken early in a skip are no longer taken a second time, and countries no longer fight on from ground they have lost.",
+        ],
+      },
+    ],
+  },
+  {
     // Undo was unlimited, so a turn could be re-rolled until it went well.
     id: "2026-12-limited-undo",
     kind: "minor",
