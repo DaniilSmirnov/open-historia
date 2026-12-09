@@ -67,7 +67,10 @@ const NEW_UPDATES = [
           "While the next stretch is still being written, the clock slows down just enough to reach the end as it arrives, and the bar says so.",
           "The clock learns how long the AI takes in your game and paces itself by it.",
         ],
-      },  {
+      },
+    ],
+  },
+  {
     // A long skip written in parts showed its later parts the map and figures of the skip's first day.
     id: "2026-12-long-skip-current-map",
     kind: "minor",
