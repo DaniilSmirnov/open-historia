@@ -72,7 +72,7 @@ import { useRuntimeState } from "../../runtime/useRuntimeState.js";
 import { MAP_SETTING_KEYS, getMapSettingDefaultOn, useMapSetting, useMapSettingValue, useMotionSetting } from "../../runtime/mapSettings.js";
 import { formatGameDateReadable, isGameDate, normalizeGameDate } from "../../runtime/gameDates.js";
 import { jumpDayStep, jumpTargetDate } from "../../runtime/jumpDates.js";
-import { REAL_TIME_DEFAULT_SPEED, pausesBetween, readAutoPause, saveAutoPause, advanceDay, clampSpeed, eventsReachedBy, forgetRealTimeClock, liveDateOf, inDateOrder, isInDateOrder, monthLength, monthPlayed, plannedOrdersKey, saveRealTimeClock, savedRealTimeClock, spanForSpeed } from "../../runtime/realTimeClock.js";
+import { REAL_TIME_DEFAULT_SPEED, REAL_TIME_DEFAULT_WRITE_MS, REAL_TIME_SPEEDS, nextWriteEstimate, pacedDayMs, writeLeftMs, pausesBetween, readAutoPause, saveAutoPause, advanceDay, clampSpeed, eventsReachedBy, forgetRealTimeClock, liveDateOf, inDateOrder, isInDateOrder, monthLength, monthPlayed, plannedOrdersKey, saveRealTimeClock, savedRealTimeClock, spanForSpeed } from "../../runtime/realTimeClock.js";
 import { RealTimeBar } from "./RealTimeBar.jsx";
 import {
     MAP_CHANGE_KIND_LABELS,
@@ -3964,6 +3964,11 @@ const DateWidget = ({
     // The month written ahead: { controller, promise, done, ready }.
     const prefetchRef = React.useRef(null);
     const [prefetchState, setPrefetchState] = useState("");
+    // How long a period takes to write, as last measured (nextWriteEstimate):
+    // the clock paces itself by it while the next period is written.
+    const writeEstimateRef = React.useRef(REAL_TIME_DEFAULT_WRITE_MS);
+    // Whether the clock is running slower than its speed to wait for the writing.
+    const [realTimePaced, setRealTimePaced] = useState(false);
     const realTimeBusyRef = React.useRef(false);
     // The latest handlers, for the async steps that outlive a render.
     const runJumpRef = React.useRef(runJump);
@@ -3988,12 +3993,17 @@ const DateWidget = ({
         const controller = new AbortController();
         // The faster the clock, the longer the period asked for (spanForSpeed).
         // ordersKey: the queued orders it was written with, once read.
-        const entry = { controller, done: false, ready: false, promise: null, ordersKey: null };
+        const entry = { controller, done: false, ready: false, promise: null, ordersKey: null, startedAt: Date.now() };
         readActionsState().then((actions) => {
             if (entry.ordersKey === null) entry.ordersKey = plannedOrdersKey(actions);
         }).catch(() => {});
         entry.promise = prefetchTimelineJump({ days: spanForSpeed(realTimeRef.current.speed), signal: controller.signal })
-            .then((result) => { entry.ready = Boolean(result?.prefetched); })
+            .then((result) => {
+                entry.ready = Boolean(result?.prefetched);
+                if (entry.ready && !controller.signal.aborted) {
+                    writeEstimateRef.current = nextWriteEstimate(writeEstimateRef.current, Date.now() - entry.startedAt);
+                }
+            })
             .catch((prefetchError) => {
                 if (!controller.signal.aborted) {
                     logDebugEvent("turn", "Real time: the month ahead could not be written; it will be written when the clock gets there.", prefetchError?.message || String(prefetchError));
@@ -4110,6 +4120,8 @@ const DateWidget = ({
     }, [latestTurnRecord?.id]);
 
     // The clock itself.
+    const realTimeDayRef = React.useRef(0);
+    realTimeDayRef.current = realTimeDay;
     const clockRunning = realTime.on && !realTime.paused && !isLoading && realTimeOnRecord && realTimeLength > 0 && !realTimePlayed;
     useEffect(() => {
         if (!clockRunning) return undefined;
@@ -4118,9 +4130,19 @@ const DateWidget = ({
             const now = Date.now();
             const elapsed = now - last;
             last = now;
-            setRealTimeClock((clock) => ({ ...clock, day: advanceDay(clock.day, elapsed, realTimeRef.current.speed, realTimeLength) }));
+            // While the next period is still being written, the clock slows so
+            // it reaches this one's end about when that lands (pacedDayMs).
+            const entry = prefetchRef.current;
+            const left = entry && !entry.done ? writeLeftMs(entry.startedAt, now, writeEstimateRef.current) : 0;
+            const speed = realTimeRef.current.speed;
+            const perDay = pacedDayMs(speed, realTimeDayRef.current, realTimeLength, left);
+            setRealTimePaced(perDay > REAL_TIME_SPEEDS[clampSpeed(speed)]);
+            setRealTimeClock((clock) => ({ ...clock, day: advanceDay(clock.day, elapsed, speed, realTimeLength, perDay) }));
         }, 100);
-        return () => window.clearInterval(timer);
+        return () => {
+            window.clearInterval(timer);
+            setRealTimePaced(false);
+        };
     }, [clockRunning, realTimeLength]);
 
     // Each event is revealed when the clock reaches its date.
@@ -4243,7 +4265,7 @@ const DateWidget = ({
 
     // Whether the clock runs is the bar's own line (paused); this is what it is
     // waiting on or writing meanwhile.
-    const realTimeBarStatus = realTimeStatus || prefetchState;
+    const realTimeBarStatus = realTimeStatus || (realTimePaced && prefetchState === "ahead" ? "pacing" : prefetchState);
 
     // Never leave a stale override behind when this widget unmounts.
     useEffect(

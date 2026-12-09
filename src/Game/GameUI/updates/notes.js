@@ -54,6 +54,20 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // The real-time clock outran the writing at the faster speeds and stood on "waiting for the AI"
+    // (runtime/realTimeClock.js pacedDayMs): it now slows to arrive as the next period lands.
+    id: "2026-12-real-time-pacing",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Real time keeps moving",
+        items: [
+          "At the faster speeds the clock no longer races to the end of the days written and stands there waiting for the AI.",
+          "While the next stretch is still being written, the clock slows down just enough to reach the end as it arrives, and the bar says so.",
+          "The clock learns how long the AI takes in your game and paces itself by it.",
+        ],
+      },  {
     // A long skip written in parts showed its later parts the map and figures of the skip's first day.
     id: "2026-12-long-skip-current-map",
     kind: "minor",

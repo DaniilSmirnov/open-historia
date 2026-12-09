@@ -19,6 +19,7 @@ const REAL_TIME_STATUS_LABELS = {
     applying: "opening…",
     cutting: "stopping…",
     ahead: "next: writing",
+    pacing: "slowed: next is being written",
     ready: "next: ready",
 };
 
