@@ -229,6 +229,7 @@ import {
   POLL_RESULTS_FIELD,
   withoutGroupOps,
 } from "./gameplaySchemas.js";
+import { carryIntoPrefetchBase, comparePrefetchBase } from "../../runtime/prefetchFit.js";
 import { placeRostraLines, readSkipPollResults, readSkipPosts, rostraRefreshRules, socialFeedPromptBlock, withSkipPosts } from "../../runtime/socialFeed.js";
 import { knownPolityNames } from "../../runtime/countryInfoPanel.js";
 import { airOn, frontsOn, strategyNetOn, transportMediaOn, warPartsOffBlock } from "./frontsGate.js";
@@ -487,7 +488,7 @@ import {
   normalizeCustomStatValues,
   statSheetKeys,
 } from "../../runtime/statsSheet.js";
-import { difficultyDirective, difficultyScopeForTask, taskReadsDifficultyDirective } from "../../runtime/difficulty.js";
+import { difficultyDirective, difficultyScopeForTask, taskReadsDifficultyDirective, undosLeft } from "../../runtime/difficulty.js";
 import { MAP_SETTING_KEYS, getMapSetting, getMapSettingDefaultOn } from "../../runtime/mapSettings.js";
 import { AI_FIRST_BYTE_TIMEOUT_MS, AI_IDLE_TIMEOUT_MS, createIdleDeadline, runWithIdleDeadline } from "./idleDeadline.js";
 import { REPAIR_STOP_TIME_BUDGET, runBoundedRepairCall } from "./repairCall.js";
@@ -7748,8 +7749,13 @@ const validateChatOpener = (chatLike, path) => {
 // sovereignty moved (cession, annexation, treaty). Word-boundary anchored so
 // "preoccupied" never matches; deliberately narrow so a defensive battle that
 // moved no borders never trips the reluctance guards below.
-const CONTROL_CHANGE_LANGUAGE = /\b(captur\w*|seiz\w*|conquer\w*|occup(?:y|ies|ied|ation)|overr[au]n|liberat\w*|retak\w*|retaken|recaptur\w*|fell to|falls? to|takes? control|assumes? control)\b/i;
-const LEGAL_TRANSFER_LANGUAGE = /\b(annex\w*|cedes?|ceded|ceding|cession|sovereignty (?:passes|transfers?|is transferred)|treaty transfer|formal(?:ly)? transfer(?:red)?|incorporat\w*|unification|territorial award|sold|sale of territory)\b/i;
+// The edges are Unicode letters, not \b, which never sees a Cyrillic word's
+// edge: a Russian game ("взяли Белград", "аннексировала Албанию") is held to
+// the same rule.
+const CONTROL_CHANGE_LANGUAGE = /(?<![\p{L}\p{N}_])(captur\p{L}*|seiz\p{L}*|conquer\p{L}*|occup(?:y|ies|ied|ation)|overr[au]n|liberat\p{L}*|retak\p{L}*|retaken|recaptur\p{L}*|fell to|falls? to|takes? control|assumes? control|захватил\p{L}*|захвачен\p{L}*|взял[аои]?|взят[аоы]?|занял[аои]?|овладел\p{L}*|освободил\p{L}*|освобожд[её]н\p{L}*|оккупир\p{L}*|оккупаци\p{L}*|отбил[аои]?|отвоевал\p{L}*|пала? под (?:натиском|ударами|напором)|переш(?:ёл|ел|ла|ло|ли) под (?:\p{L}+ )?контроль|установил\p{L}* (?:\p{L}+ )?контроль|взял[аои]? под (?:\p{L}+ )?контроль)(?![\p{L}\p{N}_])/iu;
+const LEGAL_TRANSFER_LANGUAGE = /(?<![\p{L}\p{N}_])(annex\p{L}*|cedes?|ceded|ceding|cession|sovereignty (?:passes|transfers?|is transferred)|treaty transfer|formal(?:ly)? transfer(?:red)?|incorporat\p{L}*|unification|territorial award|sold|sale of territory|аннекс\p{L}*|присоединил[аои]?|присоедин[её]н\p{L}*|уступил\p{L}* (?:\p{L}+ )?(?:территори|провинци|област|регион|город)\p{L}*|переда\p{L}* суверенитет\p{L}*|суверенитет\p{L}* (?:\p{L}+ )?переш\p{L}*|вош[её]?л[аои]? в состав|включен\p{L}* в состав|воссоединени\p{L}*|территориальн\p{L}* (?:уступк|передач)\p{L}*)(?![\p{L}\p{N}_])/iu;
+// A description that may say a polity was annexed, read before the map is.
+const ANNEXATION_CUE = /\b(annex|incorporated|absorbed)|(?<![\p{L}])(?:аннекс|присоедин|в состав)/iu;
 
 // A capture an event tells of and does not carry is put on the map, where the
 // event's own operations show who took what (narratedCapture.js). Seen in a
@@ -7879,7 +7885,7 @@ const completeNarratedCaptures = async (containers, world, { receipt = null, ren
 // impacts; returns how many were added.
 const completeNarratedAnnexations = async (containers, { receipt = null, lookupContext } = {}) => {
   const pending = normalizeArray(containers).filter(({ event, impacts }) => impacts && typeof impacts === "object"
-    && /\b(annex|incorporated|absorbed)/i.test(normalizeString(event?.description)));
+    && ANNEXATION_CUE.test(normalizeString(event?.description)));
   if (!pending.length) return 0;
   let context;
   try {
@@ -8357,7 +8363,7 @@ export const validateGeneratedWorldChanges = async (candidate, world, {
       if (captured) {
         return `The event "${title}" states a capture ("${captured}") but carries no territory operation of its own. Either add the regionControlOps control entry to THAT event (regionId "region: <name>" as the map spells it, fromCode = the current controller) or rewrite the sentence so that no place changed hands.`;
       }
-      if (normalizeArray(impacts?.regionTransfers).length === 0 && /\b(annex|incorporated|absorbed)/i.test(description)) {
+      if (normalizeArray(impacts?.regionTransfers).length === 0 && ANNEXATION_CUE.test(description)) {
         let powers = [];
         try {
           powers = [...(await lookupContext()).ownerRows.keys()];
@@ -8963,11 +8969,16 @@ export const loadRollbackSnapshots = async () => {
 // turn in between that saved none would otherwise be taken back with it, and a
 // restore point filed into the wrong save would write another campaign over
 // this one.
-export const rollBackToSnapshot = async (index = 0) => {
+export const rollBackToSnapshot = async (index = 0, { counted = false } = {}) => {
   beginSimulation();
   try {
     const campaignId = activeCampaignId();
     const game = await readJson(JSON_URLS.game, { force: true });
+    // A player's Undo is limited on the hard levels (runtime/difficulty.js);
+    // the count survives the restore, which brings back the older game file.
+    if (counted && undosLeft(game?.difficulty, game?.undosUsed) <= 0) {
+      throw new Error("No undos are left in this game at this difficulty.");
+    }
     const snapshots = restorePointsFor(await loadRollbackSnapshots(), { round: game?.round || 1 });
     const snap = snapshots[index];
     if (!snap) return null;
@@ -8986,7 +8997,7 @@ export const rollBackToSnapshot = async (index = 0) => {
     // turn. A restore must never expose restored history with pre-rollback
     // world/actions if one underlying desktop file replacement is interrupted.
     await writeCanonicalTurnState({
-      game: s.game ?? {},
+      game: counted ? { ...(s.game ?? {}), undosUsed: (Number(game?.undosUsed) || 0) + 1 } : (s.game ?? {}),
       world: worldToRestore,
       events: s.events ?? [],
       actions: s.actions ?? [],
@@ -16789,6 +16800,34 @@ const frontOrderCall = (context) => {
   };
 };
 
+// The world a later segment of a long skip is shown: the ledgers as the
+// segments in hand left them (state.ledgerWorld), with every event those
+// segments wrote applied to it — territory, units, structures, stats. A working
+// copy for the prompt and the lookups only: it is never saved, and the round is
+// still applied once, from the world it began on (finishTimelineJump). Without
+// it a third segment was shown the map and the figures of the round's first
+// day, with forty lines of story as its only word on what had changed since.
+// Null where there is nothing to apply, or where applying it fails: the segment
+// is then told the world as it stood, with the territory list beside it, as before.
+const segmentWorldFor = (context, state) => {
+  const events = normalizeArray(state.generatedSoFar)
+    .map((entry, index) => normalizeGeneratedEvent({ ...entry, source: entry?.source || "ai" }, index))
+    .filter(Boolean);
+  if (!events.length) return null;
+  try {
+    return applyEventImpactsToWorld({
+      colors: context.baseColors,
+      events,
+      world: state.ledgerWorld || context.bundle.world,
+      motion: { originDate: context.originDate, round: (Number(context.bundle.game?.round) || 1) + 1, tick: 0 },
+      round: (Number(context.bundle.game?.round) || 1) + 1,
+    }).world;
+  } catch (error) {
+    console.warn("[ai] the world could not be advanced between segments; the next one is shown the round's first day.", error?.message || error);
+    return null;
+  }
+};
+
 const runJumpSegments = async ({ context, onEvents, onProgress, signal, state }) => {
   const {
     bundle,
@@ -16935,13 +16974,26 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
       // it (ledgers and storylines) plus the events generated so far, and
       // returns the attention/exploration analysis this segment is validated
       // against and the live context the model is shown. CPU only, in a worker.
+      // A later segment reads the world as the earlier ones left it (segmentWorldFor).
+      const advancedWorld = segmentIndex > 0 ? segmentWorldFor(context, state) : null;
       const segmentBundle = {
         actions: bundle.actions,
         chats: bundle.chats,
         events: normalizeEvents([...normalizeArray(bundle.events), ...state.generatedSoFar]),
         game: { ...bundle.game, gameDate: state.segmentOrigin },
-        world: ledgerWorld,
+        world: advancedWorld || ledgerWorld,
       };
+      // And its map, units and figures are built again from that world, with
+      // the same options the skip's first build had: nothing else moves.
+      let advancedVariables = null;
+      if (advancedWorld && context.variableOptions) {
+        try {
+          advancedVariables = await buildTemplateVariables({ ...bundle, world: advancedWorld }, context.variableOptions);
+          if (variables?.frontsForecast) advancedVariables.frontsForecast = variables.frontsForecast;
+        } catch (error) {
+          console.warn("[ai] the prompt could not be rebuilt from the advanced world; the segment is shown the round's first day.", error?.message || error);
+        }
+      }
       // The regions it names, by name (a plain object: it goes to the worker).
       const directorRegionNamer = await promptRegionNamer(ledgerWorld);
       const directorRegionNames = Object.fromEntries(directorRegionIds(ledgerWorld)
@@ -16974,7 +17026,7 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
       // wins where they overlap (docs/adr/0003).
       const segmentShares = combinedShares({ focus: focusContext.focus, worldShare: direction?.worldShare });
       const segmentVariables = {
-        ...variables,
+        ...(advancedVariables || variables),
         covertOperations: segmentIndex === 0 ? covertBrief : "",
         covertHiddenTargets,
         playerFocusWorldShare: segmentShares.world,
@@ -17131,6 +17183,7 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
           targetDate,
           segmentTargetDate: segmentTarget,
           priorEvents: state.generatedSoFar,
+          worldAdvanced: Boolean(advancedVariables),
         }), buildScriptedEventsInstruction(scriptedBeats, { language: scriptedLanguage }), buildScriptedImpactsInstruction(scriptedBeats), scriptedPoliticalInstruction, WRITING_REMINDER].filter(Boolean).join("\n\n"),
         validatePayload: withReceiptDraft(async (candidate, { attempt = 1, finalAttempt } = {}, draft) => {
           // Shape-of-story problems (event count, stray dates) are STRICT while a
@@ -18396,6 +18449,7 @@ export const simulateTimelineJump = async ({ days, mode = "jump", onEvents, onPr
   phases.enter("reading");
   try {
   const bundle = withDiplomaticLedgerMigration(await readGameStateBundle({ force: true }));
+  if (prefetch) prefetchBase = { world: bundle.world, events: bundle.events };
   const baseColors = await readJson(JSON_URLS.colors, { defaultValue: {}, force: true });
   // Fractional days are allowed so sub-day skips (e.g. 6h = 0.25) work; the game
   // date only advances in whole days, so a sub-day skip keeps the same date.
@@ -18423,7 +18477,7 @@ export const simulateTimelineJump = async ({ days, mode = "jump", onEvents, onPr
     findRelatedForSkip(bundle, { campaignId: activeCampaignId() }),
     findPastTalks(bundle),
   ]);
-  const variables = await buildTemplateVariables(bundle, {
+  const variableOptions = {
     lookups: true,
     relatedEvents,
     pastTalks,
@@ -18434,7 +18488,8 @@ export const simulateTimelineJump = async ({ days, mode = "jump", onEvents, onPr
     historicalAnchorMaxChars: WORLD_SIMULATION_HISTORICAL_ANCHOR_MAX_CHARS,
     historicalAnchorMaxItems: WORLD_SIMULATION_HISTORICAL_ANCHOR_MAX_ITEMS,
     targetDate,
-  });
+  };
+  const variables = await buildTemplateVariables(bundle, variableOptions);
   // The land war of the period is fought BEFORE its story is asked for
   // (frontApply.js forecastTurnFronts): the engine is run over the days the
   // skip covers, under the orders that already stand, and what came of it goes
@@ -18507,6 +18562,9 @@ export const simulateTimelineJump = async ({ days, mode = "jump", onEvents, onPr
     segmentDays,
     targetDate,
     variables: frontsForecast ? { ...variables, frontsForecast } : variables,
+    // What built them, so a later segment's can be built again from the world
+    // the earlier segments left (runJumpSegments, segmentWorldFor).
+    variableOptions,
     // Settings, AI: "Stop when my events fail" (playerTurnFailures.js). Read
     // once, at the start, so a toggle mid-skip does not change the skip.
     stopOnPlayerFailures: getMapSetting(MAP_SETTING_KEYS.stopOnPlayerFailures),
@@ -18653,6 +18711,8 @@ export const simulateAutoJump = async ({ days = 365, signal, onEvents, onProgres
 // touches the save until then: no restore point, no round. A cut (Intervene) or
 // any other change of the round makes it stale, and it is thrown away.
 let prefetchedTurn = null;
+// What it read: the world and the events (prefetchAheadChanged).
+let prefetchBase = null;
 
 export const prefetchTimelineJump = async ({ days, signal, onProgress } = {}) => {
   discardPrefetchedTurn();
@@ -18661,23 +18721,41 @@ export const prefetchTimelineJump = async ({ days, signal, onProgress } = {}) =>
   } catch (error) {
     // A month written ahead is never held for the player: it is written
     // again when the clock gets there, with its notices if it fails then.
+    prefetchBase = null;
     discardHeldTurns();
     throw error;
   }
 };
 
 // Whether the save still stands as the month written ahead read it: the
-// round and date, and the world and the events, which it writes back whole.
-// The queued orders and the chats are read again at the write, so they may
-// have moved.
+// round and date, and what it writes back whole, the events and the world
+// (runtime/prefetchFit.js). A change to the player's own notes in the world (a
+// Rostra post, a goal, a reminder) is carried into it instead (`carried`); any
+// other is a reason to write it again (`changed`). The queued orders and the
+// chats are read again at the write, so they may have moved.
 const prefetchStillFits = async (applyArgs) => {
-  if (await heldTurnIsStale(applyArgs.baseGame)) return false;
+  if (await heldTurnIsStale(applyArgs.baseGame)) return { fits: false, changed: ["round"], carried: [] };
   try {
     const now = withDiplomaticLedgerMigration(await readGameStateBundle({ force: true }));
-    return JSON.stringify(now.world) === JSON.stringify(applyArgs.baseWorld)
-      && JSON.stringify(now.events) === JSON.stringify(applyArgs.baseEvents);
+    const fit = comparePrefetchBase({ baseWorld: applyArgs.baseWorld, baseEvents: applyArgs.baseEvents, world: now.world, events: now.events });
+    return { ...fit, world: now.world };
   } catch {
-    return false;
+    return { fits: false, changed: ["unreadable"], carried: [] };
+  }
+};
+
+// What the month being written ahead, or kept, read (prefetchBase, above): compared
+// with the save as the clock runs, so a change it cannot carry has it written
+// again at once, not at the month's end (GameUI/time.jsx). Null when there is none.
+export const prefetchAheadChanged = async () => {
+  const base = prefetchBase;
+  if (!base) return null;
+  try {
+    const now = withDiplomaticLedgerMigration(await readGameStateBundle({ force: true }));
+    if (prefetchBase !== base) return null;
+    return comparePrefetchBase({ baseWorld: base.world, baseEvents: base.events, world: now.world, events: now.events });
+  } catch {
+    return null;
   }
 };
 
@@ -18688,6 +18766,7 @@ export const hasPrefetchedTurn = () => Boolean(prefetchedTurn)
 export const discardPrefetchedTurn = () => {
   const had = Boolean(prefetchedTurn);
   prefetchedTurn = null;
+  prefetchBase = null;
   return had;
 };
 
@@ -18702,13 +18781,21 @@ export const applyPrefetchedTurn = async ({ signal } = {}) => {
     return null;
   }
   const { applyArgs } = kept;
-  if (!(await prefetchStillFits(applyArgs))) {
-    if (prefetchedTurn === kept) prefetchedTurn = null;
-    logDebugEvent("turn", "Real time: the month written ahead was thrown away; the game changed after it was read, so the month is written afresh.");
+  const fit = await prefetchStillFits(applyArgs);
+  if (!fit.fits) {
+    if (prefetchedTurn === kept) { prefetchedTurn = null; prefetchBase = null; }
+    logDebugEvent("turn", "Real time: the month written ahead was thrown away; the game changed after it was read, so the month is written afresh.", { changed: fit.changed });
     return null;
   }
   if (prefetchedTurn !== kept) return null;
   prefetchedTurn = null;
+  prefetchBase = null;
+  if (fit.carried.length) {
+    // The player's notes made since it was read land with it, not under it.
+    applyArgs.baseWorld = carryIntoPrefetchBase(applyArgs.baseWorld, fit.world, fit.carried);
+    if (applyArgs.projects?.bundle) applyArgs.projects = { ...applyArgs.projects, bundle: { ...applyArgs.projects.bundle, world: applyArgs.baseWorld } };
+    logDebugEvent("turn", "Real time: the month written ahead is kept; what changed since it was read is carried into it.", { carried: fit.carried });
+  }
   beginSimulation();
   try {
     if (applyArgs.projects) applyArgs.projects = { ...applyArgs.projects, signal };

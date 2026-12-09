@@ -61,10 +61,16 @@ export const planJumpSegments = (dateStep) => {
 // write well.
 export const eventCountRangeForDays = (days) => {
   if (days < 1) return [1, 2];   // sub-day skip (e.g. 6 hours)
-  if (days <= 7) return [3, 6];
-  if (days <= 31) return [10, 15];
-  if (days <= 92) return [16, 22];
-  if (days <= 184) return [22, 30];
+  // Up to a month the density is the same per day (about 0.4 to 0.55 events),
+  // so a week of skips does not read noisier than a month: seven days used to
+  // ask for three to six, thirty for ten to fifteen. Past a month one answer can
+  // only write so much, so the count keeps growing but flattens out.
+  if (days <= 31) {
+    const min = Math.max(3, Math.round(days * 0.4));
+    return [min, Math.max(min + 1, Math.round(days * 0.55))];
+  }
+  if (days <= 92) return [18, 25];
+  if (days <= 184) return [24, 32];
   return [28, 36];
 };
 
@@ -112,9 +118,12 @@ const MAX_BRIEFING_EVENTS = 40;
 const MAX_BRIEFING_DESCRIPTION = 200;
 
 // What the earlier segments already wrote, compact enough to re-send each time.
-// The world is NOT advanced between segments (that would mint extra rounds), so
-// this text and the territory list below (buildSegmentMapChanges) are the only
-// continuity the next call gets.
+// The ROUND is not advanced between segments (that would mint extra rounds), but
+// the prompt's map and records are: each later segment is built from a working
+// copy of the world with the earlier segments' impacts applied (gameplay.js
+// segmentWorldFor), which is never saved. This text is the story so far; where
+// that copy could not be built, it and the territory list below
+// (buildSegmentMapChanges) are the only continuity the next call gets.
 export const buildSegmentBriefing = (priorEvents) => {
   const events = asArray(priorEvents).slice(-MAX_BRIEFING_EVENTS);
   if (events.length === 0) return "";
@@ -194,15 +203,22 @@ export const WRITING_REMINDER =
   + "the story under it — who did what, where, how, in what order, and what came of it — never the headline again "
   + "in more words.";
 
-const mapChangesLines = (priorEvents) => {
+// `worldAdvanced`: the map and records in the prompt were rebuilt from the world
+// as the earlier segments left it, so they already show these changes; the list
+// is then a reminder of what moved this round, not a correction of the map.
+const mapChangesLines = (priorEvents, { worldAdvanced = false } = {}) => {
   const changes = buildSegmentMapChanges(priorEvents);
   if (!changes) return [];
   return [
     "",
     "[Territory Already Changed This Round]",
-    "The map and records above show the world as it stood when this round began. Earlier segments of the round "
-    + "changed it as listed here, and where the two disagree, this list is the current state: do not take or lose "
-    + "these regions again, and fight, govern and negotiate from where they now stand.",
+    worldAdvanced
+      ? "The map, units and records above already show the world as the earlier segments of this round left it. "
+        + "These are the regions those segments changed: do not take or lose them again, and fight, govern and "
+        + "negotiate from where they now stand."
+      : "The map and records above show the world as it stood when this round began. Earlier segments of the round "
+        + "changed it as listed here, and where the two disagree, this list is the current state: do not take or lose "
+        + "these regions again, and fight, govern and negotiate from where they now stand.",
     changes,
   ];
 };
@@ -219,6 +235,7 @@ export const buildSegmentInstruction = ({
   targetDate,
   segmentTargetDate,
   priorEvents = [],
+  worldAdvanced = false,
 } = {}) => {
   const autoMessage =
     "Simulate an auto-jump: run the world forward from the Origin Date and stop at the first event that needs the "
@@ -253,7 +270,7 @@ export const buildSegmentInstruction = ({
       "",
       "[What Has Already Happened This Round]",
       briefing || "(nothing yet)",
-      ...mapChangesLines(priorEvents),
+      ...mapChangesLines(priorEvents, { worldAdvanced }),
       "",
       // The requirement this whole mechanism has to protect. Without it the model
       // reads the briefing as history the player lived through and stayed silent

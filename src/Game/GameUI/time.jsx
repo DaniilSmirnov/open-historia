@@ -15,8 +15,9 @@ import {
     JSON_URLS,
 } from "../../runtime/assets.js";
 import { undoableTurns } from "../../runtime/turnCommit.js";
+import { undosLeft } from "../../runtime/difficulty.js";
 import { setRealTimeNow } from "../../runtime/realTimeNow.js";
-import { applyParkedTurn, applyPrefetchedTurn, canInterveneInLastTurn, discardPrefetchedTurn, prefetchTimelineJump, declineInteractiveOffer, discardKeptTurn, heldSkipToRerun, interveneAfterEvent, loadParkedTurn, maybeGeneratePregameHistory, maybeOpenScenarioFronts, retryHeldPlayerEvents, retryPendingJumpSegment, retryPendingProjectsJump, retryPendingChecksJump, rollBackToSnapshot, simulateAutoJump, simulateTimelineJump } from "../AI/gameplayLazy.js";
+import { applyParkedTurn, applyPrefetchedTurn, canInterveneInLastTurn, discardPrefetchedTurn, prefetchAheadChanged, prefetchTimelineJump, declineInteractiveOffer, discardKeptTurn, heldSkipToRerun, interveneAfterEvent, loadParkedTurn, maybeGeneratePregameHistory, maybeOpenScenarioFronts, retryHeldPlayerEvents, retryPendingJumpSegment, retryPendingProjectsJump, retryPendingChecksJump, rollBackToSnapshot, simulateAutoJump, simulateTimelineJump } from "../AI/gameplayLazy.js";
 import { HELD_TURN, PARKED_TURN_STALE_NOTE, discardHeldTurn, discardParkedTurn, getHeldTurn, getParkedTurn, isResponseBodyNote } from "../AI/simulationStatus.js";
 import { checksHeldError } from "../AI/turnChecks.js";
 import { describePlayerTurnFailures } from "../AI/playerTurnFailures.js";
@@ -71,7 +72,7 @@ import { useRuntimeState } from "../../runtime/useRuntimeState.js";
 import { MAP_SETTING_KEYS, getMapSettingDefaultOn, useMapSetting, useMapSettingValue, useMotionSetting } from "../../runtime/mapSettings.js";
 import { formatGameDateReadable, isGameDate, normalizeGameDate } from "../../runtime/gameDates.js";
 import { jumpDayStep, jumpTargetDate } from "../../runtime/jumpDates.js";
-import { REAL_TIME_DEFAULT_SPEED, advanceDay, clampSpeed, eventsReachedBy, forgetRealTimeClock, liveDateOf, inDateOrder, isInDateOrder, monthLength, monthPlayed, plannedOrdersKey, saveRealTimeClock, savedRealTimeClock, spanForSpeed } from "../../runtime/realTimeClock.js";
+import { REAL_TIME_DEFAULT_SPEED, REAL_TIME_DEFAULT_WRITE_MS, REAL_TIME_SPEEDS, nextWriteEstimate, pacedDayMs, writeLeftMs, pausesBetween, readAutoPause, saveAutoPause, advanceDay, clampSpeed, eventsReachedBy, forgetRealTimeClock, liveDateOf, inDateOrder, isInDateOrder, monthLength, monthPlayed, plannedOrdersKey, saveRealTimeClock, savedRealTimeClock, spanForSpeed } from "../../runtime/realTimeClock.js";
 import { RealTimeBar } from "./RealTimeBar.jsx";
 import {
     MAP_CHANGE_KIND_LABELS,
@@ -265,6 +266,10 @@ const buttonStyle = {
     transition: "all 0.15s ease",
     width: "2rem",
 };
+
+// How long the orders must stay unchanged before the period written ahead is
+// written again with them (a run of edits then costs one rewrite).
+const ORDERS_REWRITE_DELAY_MS = 20000;
 
 const formatDate = (value, pattern = "MMM D, YYYY") => {
     if (!value) {
@@ -2648,8 +2653,10 @@ const DateWidget = ({
     // (runtime/turnCommit.js): past a turn that saved none, an Undo would take
     // back more than one turn, and the engine refuses it. Re-read whenever the
     // round changes — after a jump or undo — and when a restore point is saved.
+    const undosAllowed = undosLeft(gameData?.difficulty, gameData?.undosUsed);
     const loadRollbackSnapshotCount = async () => undoableTurns(await loadRollbackSnapshotIndex(), { round: gameData?.round || 1 });
-    const [undoCount, setUndoCount] = useRestorePointReading(loadRollbackSnapshotCount, 0, [gameData?.round]);
+    const [restorableCount, setUndoCount] = useRestorePointReading(loadRollbackSnapshotCount, 0, [gameData?.round]);
+    const undoCount = Math.min(restorableCount, undosAllowed);
     const openPanel = typeof onSetPanel === "function" ? activePanel : localOpenPanel;
     const isMobile = useIsMobile();
     // Wherever the « » are finger-sized (a touch screen, a phone either way
@@ -3276,7 +3283,7 @@ const DateWidget = ({
 
         logDebugEvent("turn", "Undoing the last turn.", { round: gameData?.round ?? 0, undoCount });
         try {
-            const result = await rollBackToSnapshot(0);
+            const result = await rollBackToSnapshot(0, { counted: true });
             if (result) {
                 logDebugEvent("turn", `Undo complete — back to ${result.bundle.game?.gameDate || "unknown"}.`, {
                     round: result.bundle.game?.round ?? 0,
@@ -3947,6 +3954,7 @@ const DateWidget = ({
     // month is written there and then. "Act now" cuts the month where the clock
     // stands (Intervene, AI/intervene.js), and the next month is written after
     // the player's orders.
+    const [realTimeAutoPause, setRealTimeAutoPause] = useState(() => readAutoPause());
     const realTimeRef = React.useRef(realTime);
     useEffect(() => { realTimeRef.current = realTime; }, [realTime]);
     // The month the clock is on, by its record's id.
@@ -3956,6 +3964,11 @@ const DateWidget = ({
     // The month written ahead: { controller, promise, done, ready }.
     const prefetchRef = React.useRef(null);
     const [prefetchState, setPrefetchState] = useState("");
+    // How long a period takes to write, as last measured (nextWriteEstimate):
+    // the clock paces itself by it while the next period is written.
+    const writeEstimateRef = React.useRef(REAL_TIME_DEFAULT_WRITE_MS);
+    // Whether the clock is running slower than its speed to wait for the writing.
+    const [realTimePaced, setRealTimePaced] = useState(false);
     const realTimeBusyRef = React.useRef(false);
     // The latest handlers, for the async steps that outlive a render.
     const runJumpRef = React.useRef(runJump);
@@ -3974,18 +3987,25 @@ const DateWidget = ({
         await discardPrefetchedTurn().catch(() => {});
     }, []);
 
-    const startPrefetch = useCallback(() => {
+    // rewrite: the month ahead is written again for the player's changes,
+    // which the bar says.
+    const startPrefetch = useCallback(({ rewrite = false } = {}) => {
         if (prefetchRef.current) return;
         stopFrontsPrethink();
         const controller = new AbortController();
         // The faster the clock, the longer the period asked for (spanForSpeed).
         // ordersKey: the queued orders it was written with, once read.
-        const entry = { controller, done: false, ready: false, promise: null, ordersKey: null };
+        const entry = { controller, done: false, ready: false, promise: null, ordersKey: null, startedAt: Date.now() };
         readActionsState().then((actions) => {
             if (entry.ordersKey === null) entry.ordersKey = plannedOrdersKey(actions);
         }).catch(() => {});
         entry.promise = prefetchTimelineJump({ days: spanForSpeed(realTimeRef.current.speed), signal: controller.signal })
-            .then((result) => { entry.ready = Boolean(result?.prefetched); })
+            .then((result) => {
+                entry.ready = Boolean(result?.prefetched);
+                if (entry.ready && !controller.signal.aborted) {
+                    writeEstimateRef.current = nextWriteEstimate(writeEstimateRef.current, Date.now() - entry.startedAt);
+                }
+            })
             .catch((prefetchError) => {
                 if (!controller.signal.aborted) {
                     logDebugEvent("turn", "Real time: the month ahead could not be written; it will be written when the clock gets there.", prefetchError?.message || String(prefetchError));
@@ -3996,7 +4016,7 @@ const DateWidget = ({
                 if (prefetchRef.current === entry) setPrefetchState(entry.ready ? "ready" : "");
             });
         prefetchRef.current = entry;
-        setPrefetchState("ahead");
+        setPrefetchState(rewrite ? "rewriting" : "ahead");
     }, []);
 
     // A new month on the record while real time runs: the clock starts it from
@@ -4045,10 +4065,33 @@ const DateWidget = ({
             // The period's end is under way: it writes the period itself, now
             // with the new orders, and a second writer would race it.
             if (realTimeBusyRef.current || !realTimeRef.current.on) return;
-            startPrefetch();
+            startPrefetch({ rewrite: true });
+        };
+        // The world or the events changed while the clock runs: the month
+        // ahead keeps what it can carry (a Rostra post, a goal: runtime/
+        // prefetchFit.js), and is written again at once for anything else
+        // (a peace, a GM's edit), rather than found stale at the month's end.
+        let worldTimer = 0;
+        const recheck = async () => {
+            worldTimer = 0;
+            const entry = prefetchRef.current;
+            if (!realTimeRef.current.on || !entry) return;
+            const check = await prefetchAheadChanged().catch(() => null);
+            if (!check || check.fits || prefetchRef.current !== entry) return;
+            logDebugEvent("turn", "Real time: the game changed in a way the period ahead was written from, so it is written again.", { changed: check.changed });
+            await dropPrefetch();
+            if (realTimeBusyRef.current || !realTimeRef.current.on) return;
+            startPrefetch({ rewrite: true });
         };
         const onRuntimeUpdated = (event) => {
-            if (event?.detail?.url !== JSON_URLS.actions) return;
+            const url = event?.detail?.url;
+            if (url && (url === JSON_URLS.world || url === JSON_URLS.events)) {
+                if (!prefetchRef.current) return;
+                if (worldTimer) window.clearTimeout(worldTimer);
+                worldTimer = window.setTimeout(() => { recheck(); }, 3000);
+                return;
+            }
+            if (url !== JSON_URLS.actions) return;
             const entry = prefetchRef.current;
             if (!entry || entry.ordersKey === null) return;
             const key = plannedOrdersKey(normalizeActions(event.detail.value));
@@ -4059,12 +4102,13 @@ const DateWidget = ({
                 return;
             }
             if (timer) window.clearTimeout(timer);
-            timer = window.setTimeout(() => { rewrite(); }, 6000);
+            timer = window.setTimeout(() => { rewrite(); }, ORDERS_REWRITE_DELAY_MS);
         };
         window.addEventListener("oh:runtime-json-updated", onRuntimeUpdated);
         return () => {
             window.removeEventListener("oh:runtime-json-updated", onRuntimeUpdated);
             if (timer) window.clearTimeout(timer);
+            if (worldTimer) window.clearTimeout(worldTimer);
         };
     }, [realTime.on, dropPrefetch, startPrefetch]);
 
@@ -4102,6 +4146,8 @@ const DateWidget = ({
     }, [latestTurnRecord?.id]);
 
     // The clock itself.
+    const realTimeDayRef = React.useRef(0);
+    realTimeDayRef.current = realTimeDay;
     const clockRunning = realTime.on && !realTime.paused && !isLoading && realTimeOnRecord && realTimeLength > 0 && !realTimePlayed;
     useEffect(() => {
         if (!clockRunning) return undefined;
@@ -4110,9 +4156,19 @@ const DateWidget = ({
             const now = Date.now();
             const elapsed = now - last;
             last = now;
-            setRealTimeClock((clock) => ({ ...clock, day: advanceDay(clock.day, elapsed, realTimeRef.current.speed, realTimeLength) }));
+            // While the next period is still being written, the clock slows so
+            // it reaches this one's end about when that lands (pacedDayMs).
+            const entry = prefetchRef.current;
+            const left = entry && !entry.done ? writeLeftMs(entry.startedAt, now, writeEstimateRef.current) : 0;
+            const speed = realTimeRef.current.speed;
+            const perDay = pacedDayMs(speed, realTimeDayRef.current, realTimeLength, left);
+            setRealTimePaced(perDay > REAL_TIME_SPEEDS[clampSpeed(speed)]);
+            setRealTimeClock((clock) => ({ ...clock, day: advanceDay(clock.day, elapsed, speed, realTimeLength, perDay) }));
         }, 100);
-        return () => window.clearInterval(timer);
+        return () => {
+            window.clearInterval(timer);
+            setRealTimePaced(false);
+        };
     }, [clockRunning, realTimeLength]);
 
     // Each event is revealed when the clock reaches its date.
@@ -4124,10 +4180,16 @@ const DateWidget = ({
         // The clock owns the reveal while real time runs: whatever else set it
         // (the reveal a written skip carries over), it is what the date has reached.
         if (reached !== visibleEventCountRef.current) {
+            // A war on the player, a region lost, a peace offer: stop the clock
+            // there (the player's choice: the bar's "Auto-pause").
+            if (!realTimePlayed && realTimeAutoPause && !realTimeRef.current.paused
+                && pausesBetween(events, visibleEventCountRef.current, reached)) {
+                setRealTime((current) => ({ ...current, paused: true }));
+            }
             setVisibleEventCount(reached);
             unseenEvents.markSeenThrough(events.map((event) => event?.id).filter(Boolean), reached);
         }
-    }, [latestTurnRecord, realTime.on, realTimeDate, realTimeOnRecord, realTimePlayed, visibleEventCount]);
+    }, [latestTurnRecord, realTime.on, realTimeDate, realTimeOnRecord, realTimePlayed, visibleEventCount, realTimeAutoPause]);
 
     // The month's end: open the month written ahead, or write one now.
     useEffect(() => {
@@ -4135,6 +4197,8 @@ const DateWidget = ({
         realTimeBusyRef.current = true;
         (async () => {
             const stillPlaying = () => realTimeRef.current.on && !realTimeRef.current.paused;
+            // The month ahead was written but the game moved under it since.
+            let thrownAway = false;
             try {
                 const entry = prefetchRef.current;
                 if (entry && !entry.done) {
@@ -4156,6 +4220,7 @@ const DateWidget = ({
                             scheduleFrontsPrethink();
                             return;
                         }
+                        thrownAway = true;
                     } catch (applyError) {
                         console.error("Real time: the month written ahead could not be opened.", applyError);
                         setError(playerFacingJumpError(applyError));
@@ -4168,7 +4233,9 @@ const DateWidget = ({
                 prefetchRef.current = null;
                 setPrefetchState("");
                 if (!stillPlaying()) return;
-                setRealTimeStatus("writing");
+                // Said, so the wait is not a mystery: the month ahead was
+                // written, but the player's changes since make it written again.
+                setRealTimeStatus(thrownAway ? "rewritingNow" : "writing");
                 const written = await runJumpRef.current(spanForSpeed(realTimeRef.current.speed), "jump");
                 // A failed or cancelled month stops the clock, with the
                 // Timeline panel's notice saying why.
@@ -4229,7 +4296,7 @@ const DateWidget = ({
 
     // Whether the clock runs is the bar's own line (paused); this is what it is
     // waiting on or writing meanwhile.
-    const realTimeBarStatus = realTimeStatus || prefetchState;
+    const realTimeBarStatus = realTimeStatus || (realTimePaced && prefetchState === "ahead" ? "pacing" : prefetchState);
 
     // Never leave a stale override behind when this widget unmounts.
     useEffect(
@@ -4438,7 +4505,10 @@ const DateWidget = ({
             paused={realTime.paused}
             speed={realTime.speed}
             status={realTimeBarStatus}
+            ordersFrom={realTimeStaging && latestTurnRecord?.toDate ? formatDate(latestTurnRecord.toDate) : ""}
             canAct={!isLoading && !realTimeStatus}
+            autoPause={realTimeAutoPause}
+            onAutoPause={(on) => { setRealTimeAutoPause(on); saveAutoPause(on); }}
             onTogglePause={() => setRealTime((current) => ({ ...current, paused: !current.paused }))}
             onSpeed={(speed) => setRealTime((current) => ({ ...current, speed: clampSpeed(speed) }))}
             onAct={actInRealTime}

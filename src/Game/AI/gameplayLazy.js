@@ -47,6 +47,7 @@ export const discardKeptTurn = async (...args) => (await gameplay()).discardKept
 export const prefetchTimelineJump = async (...args) => (await gameplay()).prefetchTimelineJump(...args);
 export const applyPrefetchedTurn = async (...args) => (await gameplay()).applyPrefetchedTurn(...args);
 export const discardPrefetchedTurn = async (...args) => (await gameplay()).discardPrefetchedTurn(...args);
+export const prefetchAheadChanged = async (...args) => (await gameplay()).prefetchAheadChanged(...args);
 // The only production entry point for a fresh game's backstory. The "Pre-game
 // history" switch is read inside it, after the scenario's own record: off stops
 // the request to the model, never a pre-history the scenario keeps.

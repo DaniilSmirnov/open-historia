@@ -328,8 +328,10 @@ test("every other place that applies events is one the engine has no part in", (
     // applySimulationResult (the engine runs before it; a round stopped by
     // Intervene, a held turn and a kept one all come through it again), the
     // Game Master's Apply (no time passes: what it changes on a battlefield the
-    // engine takes up at its next run) and the idle pulse (no time passes).
-    "Game/AI/gameplay.js:3",
+    // engine takes up at its next run), the idle pulse (no time passes) and the
+    // world a later segment of a long skip is shown (segmentWorldFor: a working
+    // copy for the prompt, never saved; the round is applied once, as above).
+    "Game/AI/gameplay.js:4",
     // A peace made on terms (makePeace): the ground the two sides hold of each
     // other's is ceded or handed back. No time passes; the war it ends is
     // closed on its battlefields by the engine at its next run.

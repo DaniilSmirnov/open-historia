@@ -63,12 +63,51 @@ export const monthLength = (fromDate, toDate) => {
 // The clock moved on by `elapsedMs` of real time at `speed`, never past the
 // month's end. `day` counts from 0 (the month's first date) and may be a
 // fraction: the date shown is the whole day it has reached.
-export const advanceDay = (day, elapsedMs, speed, length) => {
+// `perDayMs`, when given, is how long a day lasts instead (pacedDayMs).
+export const advanceDay = (day, elapsedMs, speed, length, perDayMs) => {
   const start = Math.max(0, Number(day) || 0);
   const ms = Math.max(0, Number(elapsedMs) || 0);
-  const perDay = REAL_TIME_SPEEDS[clampSpeed(speed)];
+  const perDay = Number(perDayMs) > 0 ? Number(perDayMs) : REAL_TIME_SPEEDS[clampSpeed(speed)];
   const end = Math.max(0, Number(length) || 0);
   return Math.min(end, start + ms / perDay);
+};
+
+// Pacing: the clock never outruns the writing. While the period after this
+// one is still being written, a day lasts at least as long as it takes the
+// clock to reach the period's end no sooner than the writing is expected to
+// land, so a fast speed slows smoothly instead of standing at the end on
+// "waiting for the AI". Never slower than REAL_TIME_PACED_SLOWEST_MS a day: a
+// write that takes far longer than expected still ends in a wait, not a crawl.
+export const REAL_TIME_PACED_SLOWEST_MS = REAL_TIME_SPEEDS[0] * 2;
+// What a period is expected to take to write before any has been timed.
+export const REAL_TIME_DEFAULT_WRITE_MS = 90000;
+
+// How long the writing under way is still expected to take: the estimate less
+// what has passed, but never under a quarter of the estimate, so a write
+// running late keeps the clock slowed rather than letting it race to the end.
+export const writeLeftMs = (startedAt, now, expectedMs = REAL_TIME_DEFAULT_WRITE_MS) => {
+  const expected = Math.max(0, Number(expectedMs) || 0);
+  const elapsed = Math.max(0, (Number(now) || 0) - (Number(startedAt) || 0));
+  return Math.max(expected - elapsed, expected / 4);
+};
+
+// The real milliseconds a day lasts at `speed` on `day` of a period `length`
+// days long, with `leftMs` of writing still expected (0 or less: none under way).
+export const pacedDayMs = (speed, day, length, leftMs) => {
+  const base = REAL_TIME_SPEEDS[clampSpeed(speed)];
+  const daysLeft = Math.max(0, (Number(length) || 0) - (Number(day) || 0));
+  const left = Number(leftMs) || 0;
+  if (left <= 0 || daysLeft <= 0) return base;
+  return Math.min(Math.max(base, left / daysLeft), Math.max(base, REAL_TIME_PACED_SLOWEST_MS));
+};
+
+// The next estimate of how long a period takes to write, from the last one and
+// the time just measured: an even blend, so one slow answer does not set it.
+export const nextWriteEstimate = (previousMs, measuredMs) => {
+  const measured = Number(measuredMs);
+  if (!Number.isFinite(measured) || measured <= 0) return previousMs || REAL_TIME_DEFAULT_WRITE_MS;
+  const previous = Number(previousMs);
+  return Number.isFinite(previous) && previous > 0 ? Math.round((previous + measured) / 2) : Math.round(measured);
 };
 
 // The date the clock reads on `day` of a month that began on `fromDate`.
@@ -179,4 +218,45 @@ export const savedRealTimeClock = (recordId, storage = null) => {
   } catch {
     return null;
   }
+};
+
+// Auto-pause: the events that stop the clock by themselves. Only what touches
+// the player and weighs something: a war declared on them, a region lost, a
+// peace on offer. Chosen from what the event says, since events carry no
+// dedicated type for these.
+export const REAL_TIME_AUTOPAUSE_KEY = "oh-real-time-autopause";
+
+const HEAVY_IMPORTANCE = new Set(["major", "high", "critical"]);
+const PAUSING_WORDS = /\b(declar\w*\s+war|war\s+(is\s+)?declared|war\s+on|invad\w*|invasion|attack\w*|captur\w*|occup\w*|lost|loses|fell|falls|falls\s+to|peace|ceasefire|cease-fire|armistice|truce|surrender\w*|capitulat\w*|ultimatum|offer\w*)\b/i;
+
+export const isPausingEvent = (event) => {
+  if (!event || event.playerRelated !== true) return false;
+  const text = `${event.title ?? ""} ${event.description ?? ""}`;
+  const tags = Array.isArray(event.tags) ? event.tags : [];
+  const warLike = Boolean(event.warId) || tags.some((tag) => /war|military|diplomacy/i.test(String(tag)));
+  return (HEAVY_IMPORTANCE.has(String(event.importance ?? "").toLowerCase()) && (warLike || PAUSING_WORDS.test(text)))
+    || (warLike && PAUSING_WORDS.test(text));
+};
+
+// Whether any event revealed between `from` (exclusive count) and `to` stops the clock.
+export const pausesBetween = (events, from, to) => {
+  const list = Array.isArray(events) ? events : [];
+  const start = Math.max(0, Number(from) || 0);
+  return list.slice(start, Math.max(start, Number(to) || 0)).some(isPausingEvent);
+};
+
+export const readAutoPause = (storage = null) => {
+  const store = storageOf(storage);
+  try {
+    return store?.getItem(REAL_TIME_AUTOPAUSE_KEY) !== "off";
+  } catch {
+    return true;
+  }
+};
+
+export const saveAutoPause = (on, storage = null) => {
+  const store = storageOf(storage);
+  try {
+    store?.setItem(REAL_TIME_AUTOPAUSE_KEY, on ? "on" : "off");
+  } catch { /* nothing kept */ }
 };

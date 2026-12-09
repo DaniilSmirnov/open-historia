@@ -39,7 +39,7 @@ import { normalizeInteractiveOffer } from "./interactiveOffer.js";
 import { normalizeSpyOp, spyTasking } from "./spycraft.js";
 import { eventsFromLegacyChat, normalizeChatEvents, projectChatThread, withUnloggedMessages } from "./chatThreads.js";
 import { latestTurnEventIds, unseenEvents, withoutUnseenChats, withoutUnseenEvents, withoutUnseenReports } from "./unseenEvents.js";
-import { COUNTRY_STATS_EVENT_RESCALE_LIMIT, mergeCountryStatPatch, normalizeCountryStatSheet } from "./countryStats.js";
+import { COUNTRY_STATS_EVENT_RESCALE_LIMIT, COUNTRY_STATS_EVENT_STEP_LIMIT, mergeCountryStatPatch, normalizeCountryStatSheet } from "./countryStats.js";
 import {
   canonicalInstitutionIdentity,
   institutionChannelParticipants,
@@ -5936,6 +5936,7 @@ const applyPolityAndTerritoryImpacts = ({
       const merged = applyCountryStatPatchToWorld(world, code, change.stats, {
         continuity: eventId ? { accountedEventIds: [eventId] } : null,
         maxAggregateRescale: COUNTRY_STATS_EVENT_RESCALE_LIMIT,
+        maxAggregateStep: COUNTRY_STATS_EVENT_STEP_LIMIT,
       });
       const rep = Number(merged?.indices?.internationalReputation);
       if (Number.isFinite(rep)) {

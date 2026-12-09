@@ -36,6 +36,7 @@ import { renderRelatedPastEvents } from "./relatedEvents.js";
 import { chatArchiveContext, partitionChats, renderArchivedChats } from "./chatArchive.js";
 import { openConversationId } from "../../runtime/openConversation.js";
 import { leaderOf } from "../../runtime/socialFeed.js";
+import { orderCostNote } from "../../runtime/orderBudget.js";
 
 const normalizeString = (value) => String(value ?? "").trim();
 const normalizeArray = (value) => (Array.isArray(value) ? value : []);
@@ -2857,6 +2858,9 @@ export const buildPromptContext = async (bundle, {
   }
   if (wants("plannedActions")) {
     result.plannedActions = buildActionHistoryText(bundle.actions, { ids: SKIP_TASKS.has(taskKey) });
+    // A time skip is told the orders share one government's means (orderBudget.js).
+    const costNote = SKIP_TASKS.has(taskKey) ? orderCostNote(normalizeActions(bundle.actions)) : "";
+    if (costNote) result.plannedActions = `${result.plannedActions}\n${costNote}`;
   }
 
   // Chat normalization/sorting can become substantial in long campaigns. Do it

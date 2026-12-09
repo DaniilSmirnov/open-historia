@@ -29,7 +29,7 @@
 import { describeBonds, normalizeCallsToArms } from "../../runtime/alliances.js";
 import { isOpenBattlefield, normalizeBattlefields } from "../../runtime/fronts/record.js";
 import { normalizeBlockades } from "../../runtime/naval/blockade.js";
-import { TERMS_LINE_EXAMPLE, TERRITORY_AS_HELD, TERRITORY_RESTORED, describeReparation, describeTerms, normalizePeaceOffers, normalizeReparations, openOfferBetween, standingOf, warBetween, wouldAccept } from "../../runtime/peaceTerms.js";
+import { TERMS_LINE_EXAMPLE, TERRITORY_AS_HELD, TERRITORY_RESTORED, describeReparation, describeTerms, normalizePeaceOffers, normalizeReparations, openOfferBetween, standingOf, warBetween, withinReach, wouldAccept } from "../../runtime/peaceTerms.js";
 import { RESOURCES_SHORT_FROM, resourcesOf } from "../../runtime/warResources.js";
 import { wearinessOf, wearinessWord } from "../../runtime/warWeariness.js";
 import { airWarLine } from "../../runtime/fronts/airStrike.js";
@@ -228,8 +228,10 @@ export const describePeaceTalk = ({ world = {}, speaker = "", player = "", form 
   const lines = [];
   if (open && fold(open.from) === fold(player)) {
     const ground = groundReader(world)(war.id, speaker);
-    const suits = wouldAccept({ terms: open.terms, country: speaker, standing: standingOf(ground), weariness: wearinessOf(world?.warWeariness, speaker) });
+    const figures = { terms: open.terms, country: speaker, standing: standingOf(ground), weariness: wearinessOf(world?.warWeariness, speaker) };
+    const suits = wouldAccept(figures);
     lines.push(`${player} has put these terms of peace to ${speaker}: ${describeTerms(open.terms)}. ${speaker} answers them now: it accepts them, declines them, or counters with terms of its own. By the game's reckoning these terms would serve ${speaker} ${suits ? "better" : "worse"} than fighting on; the decision is still its own.`);
+    if (!withinReach(figures)) lines.push(`These terms go far beyond what ${player} has won in the field: the game will not carry out an acceptance of them, however ${player} argues. ${speaker} declines them or counters.`);
   } else if (open) {
     lines.push(`${speaker} has offered ${player} peace (${describeTerms(open.terms)}), and waits for ${player}'s answer, which ${player} gives with the offer's own buttons. ${speaker} may also withdraw it by offering other terms.`);
   } else {

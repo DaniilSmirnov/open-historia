@@ -24,6 +24,7 @@ import { refreshRuntimeState, subscribeRuntime } from "../../runtime/runtimeStor
 import { useRuntimeState } from "../../runtime/useRuntimeState.js";
 import { uiString } from "../../runtime/translator.js";
 import { useFailureReportButton } from "../../runtime/saveDebugLog.js";
+import { ORDERS_PER_TURN, canQueueOrder, ordersLeft } from "../../runtime/orderBudget.js";
 import { queuedActionIds, selectSavedSuggestions, suggestionsFellBack } from "./actionSuggestions.js";
 import { ProjectsBoard, ProjectsTabIcon } from "./projects.jsx";
 import {
@@ -158,6 +159,8 @@ const aiFailureIncident = (kind, title, { reason = "", rawResponse = "" } = {}) 
 // What the panel says when the queue could not be written.
 const ORDER_NOT_SAVED = "Your order could not be saved, so the next time skip would not see it. Try again.";
 const ORDER_NOT_REMOVED = "The order could not be removed, so the next time skip would still carry it out. Try again.";
+// A turn holds ORDERS_PER_TURN orders (runtime/orderBudget.js).
+const ORDERS_FULL = "Your government can carry out at most {{count}} orders a turn. Remove one, or let time pass, to give another.";
 
 const createManualAction = (input) =>
 normalizeActionEntry({
@@ -936,6 +939,10 @@ const ActionsPanel = ({ isOpen, onClose, onOpenAdvisor, mapRef, requestedTab = n
         if (!nextAction) {
             return;
         }
+        if (!canQueueOrder(actions)) {
+            setSaveError(uiString(ORDERS_FULL, { count: ORDERS_PER_TURN }));
+            return;
+        }
 
         setIsSubmitting(true);
         try {
@@ -1022,6 +1029,10 @@ const ActionsPanel = ({ isOpen, onClose, onOpenAdvisor, mapRef, requestedTab = n
         if (!queuedAction) {
             // Malformed AI suggestion — say so instead of doing nothing.
             console.warn("[actions] suggestion could not be queued (no usable text):", action);
+            return;
+        }
+        if (!canQueueOrder(actions)) {
+            setSaveError(uiString(ORDERS_FULL, { count: ORDERS_PER_TURN }));
             return;
         }
 
@@ -1312,6 +1323,9 @@ const ActionsPanel = ({ isOpen, onClose, onOpenAdvisor, mapRef, requestedTab = n
                 )}
                 {submittedOpen && (
                     <div style={listStyle}>
+                    <p style={{ color: ordersLeft(actions) === 0 ? "rgba(253,186,116,0.9)" : "rgba(255,255,255,0.5)", fontSize: "0.74rem", margin: 0 }}>
+                    {uiString("Orders this turn: {{used}} of {{count}}", { used: ORDERS_PER_TURN - ordersLeft(actions), count: ORDERS_PER_TURN })}
+                    </p>
                     {submittedActions.length === 0 && (
                         <p style={{ color: "rgba(255,255,255,0.35)", fontSize: "0.8rem", fontStyle: "italic", margin: 0 }}>
                         No actions submitted yet.

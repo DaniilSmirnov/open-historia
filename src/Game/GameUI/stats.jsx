@@ -9,6 +9,7 @@ import { useActiveFeatures } from "../../runtime/gameFeatures.js";
 import { groupsOnTerritory } from "../../runtime/groups.js";
 import { extendBounds } from "./eventFocus.js";
 import { showEventOnTimeline, warTimelineEventId, warTimelineEventOpensWar } from "./turnReveal.js";
+import { worldAtClockNow } from "./clockWorld.js";
 import { isPolityLandless, readGameData, readWorldStateView, writeWorldState } from "../../runtime/gameState.js";
 import { useLibraryState } from "../../runtime/library.js";
 import { useCountryDisplayName } from "../../runtime/polityNames.js";
@@ -1878,7 +1879,7 @@ const StatsPaneBody = ({ active, mapRef, requestedTarget = "", onConsumeTarget }
             // R2.31: country switching must not normalize/read world again when Stats
             // already has the live canonical snapshot in memory.
             try {
-                const world = worldSnapshotRef.current || await readWorldStateView({ force: false });
+                const world = worldSnapshotRef.current || worldAtClockNow(await readWorldStateView({ force: false }));
                 const persisted = world?.countryStats?.[code];
                 const persistedIsValid = persisted && isDisplayableStatSheet(persisted, statSheetDefinition);
                 const persistedNeedsCapAudit = !statSheetDefinition.custom && persistedIsValid && needsLegacyComponentCapAudit(persisted);
@@ -1963,7 +1964,7 @@ const StatsPaneBody = ({ active, mapRef, requestedTarget = "", onConsumeTarget }
             // territorial scope remain independent: a renamed polity does not gain land.
             let generationName = displayName || code;
             try {
-                const latestWorld = worldSnapshotRef.current || await readWorldStateView({ force: false });
+                const latestWorld = worldSnapshotRef.current || worldAtClockNow(await readWorldStateView({ force: false }));
                 const liveName = String(latestWorld?.polityOverrides?.[code]?.name || "").trim();
                 if (liveName) generationName = liveName;
             } catch { /* display-name lookup is non-fatal */ }
@@ -2056,7 +2057,7 @@ const StatsPaneBody = ({ active, mapRef, requestedTarget = "", onConsumeTarget }
             // Legacy/Cheats event shape: no sheet in the event, so use the canonical
             // read-only view as a compatibility fallback.
             try {
-                const world = await readWorldStateView({ force: false });
+                const world = worldAtClockNow(await readWorldStateView({ force: false }));
                 if (cancelled) return;
 
                 const persisted = world?.countryStats?.[targetCountry];
@@ -2098,6 +2099,7 @@ const StatsPaneBody = ({ active, mapRef, requestedTarget = "", onConsumeTarget }
         // Cold-open fallback only. Once loaded, oh:world-updated keeps the snapshot
         // current and country inspection becomes a pure in-memory UI operation.
         readWorldStateView({ force: false })
+            .then(worldAtClockNow)
             .then((world) => {
                 worldSnapshotRef.current = world || {};
                 setWorldSnapshot(world || {});
@@ -2144,7 +2146,7 @@ const StatsPaneBody = ({ active, mapRef, requestedTarget = "", onConsumeTarget }
     useEffect(() => {
         if (!active || typeof window === "undefined") return undefined;
         const onWorldUpdated = (event) => {
-            const world = event?.detail?.world;
+            const world = worldAtClockNow(event?.detail?.world);
             if (!world) return;
             worldSnapshotRef.current = world;
             setWorldSnapshot(world);
@@ -2167,7 +2169,7 @@ const StatsPaneBody = ({ active, mapRef, requestedTarget = "", onConsumeTarget }
             setHistoryState((current) => ({ ...current, status: "loading", error: "" }));
             try {
                 const [world, snapshots] = await Promise.all([
-                    readWorldStateView({ force: false }),
+                    readWorldStateView({ force: false }).then(worldAtClockNow),
                     readJson(JSON_URLS.snapshots, {
                         defaultValue: [],
                         clone: false,

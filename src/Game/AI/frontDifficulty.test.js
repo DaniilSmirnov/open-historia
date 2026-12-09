@@ -113,5 +113,5 @@ test("the player is told too: in the war room, and where the level is chosen", (
   const panel = read("../GameUI/cheats.jsx");
   assert.match(panel, /On battlefields the level is also a stated handicap\. Medium is realistic and fair\. Above it the armies fighting you fight harder, advance faster and are reinforced more, hugely so on Impossible\. Below it they are the ones held back\./);
   // (The panel's own account of the level is the game's; the battlefields' is beside it.)
-  assert.match(panel, /Difficulty decides how things tend to go for you./);
+  assert.match(panel, /Difficulty decides how strong your rivals are, not whether your plans work/);
 });

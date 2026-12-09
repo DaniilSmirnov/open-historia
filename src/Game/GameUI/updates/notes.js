@@ -54,6 +54,229 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // The game could not be lost: a beaten player is now made to capitulate, and a country with no land has fallen
+    // (Game/AI/capitulation.js, GameUI/defeatScreen.jsx).
+    id: "2026-12-capitulation-defeat",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Wars can be lost",
+        items: [
+          "When an enemy has taken most of your land and still holds firm, it can force you to capitulate: the war ends, it keeps what it took, and you pay reparations.",
+          "If your country loses all of its land, it has fallen, and a screen tells you so.",
+          "Your game is never deleted: after a defeat you can play on, watch the world go on, or go back to the main menu.",
+        ],
+      },
+    ],
+  },
+  {
+    // Difficulty decided whether orders worked, so it outweighed the player's plan (the fork's owner, 2026-12-09).
+    id: "2026-12-difficulty-sets-rivals",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Difficulty is about your rivals now",
+        items: [
+          "The difficulty level now sets how able, aggressive and united your rivals are, instead of deciding whether your orders succeed.",
+          "At every level a well-prepared plan succeeds and a reckless one fails.",
+          "Pure chance still leans slightly your way on the easy levels and slightly against you on the hard ones.",
+        ],
+      },
+    ],
+  },
+  {
+    // In a game played in Russian an event that said a town was taken ("взяли Белград") left the map as it was, and
+    // an order to annex was not followed (AI/narratedCapture.js, AI/orderedAnnexations.js read English only).
+    id: "2026-12-russian-captures",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "The map follows a story told in Russian",
+        items: [
+          "In a game played in Russian, a town an event says was taken now changes hands on the map, as it already did in English.",
+          "An annexation the story tells in Russian, or that you order in Russian, now moves the land it names.",
+          "The names of places are recognised in any of their Russian forms, and when the map spells them in Latin letters.",
+        ],
+      },
+    ],
+  },
+  {
+    // Real time threw away the month written ahead for any change to the save (a Rostra post, a goal, a GM edit).
+    id: "2026-12-real-time-keep-month",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Real time keeps the month it wrote",
+        items: [
+          "Posting on Rostra, setting a goal or adding a reminder no longer makes the next month be written all over again.",
+          "A change that does alter the world, such as a peace or a Game Master's edit, now has the next month rewritten straight away instead of at the month's end.",
+          "The real-time bar says when the next month is being rewritten for your changes.",
+        ],
+      },
+    ],
+  },
+  {
+    // Orders were free and unlimited, and one event could move a country's GDP tenfold.
+    id: "2026-12-order-limit-steadier-economy",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Orders have a cost, and economies move steadily",
+        items: [
+          "Your government can now give at most 5 orders a turn. Troop moves on the map do not count.",
+          "Every order draws on your treasury, army and political goodwill, so a long list of ambitious orders competes for the same means.",
+          "A single event can no longer multiply or shrink a country's economy many times over: it moves by at most a quarter up or a fifth down at a time.",
+        ],
+      },
+    ],
+  },
+  {
+    // A region the story said was taken, or handed over while its war went on, could take what the front engine
+    // would not, and so got round the difficulty (runtime/fronts/engine.js captureRefused, handedAcrossFront).
+    id: "2026-12-story-follows-the-front",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "The story fights for the front",
+        items: [
+          "On a front still being fought, a region now changes hands in the story only where the taker's troops near it outweigh its defenders.",
+          "The difficulty counts in that weighing, so the harder levels can no longer be got round by a story that simply says a region was taken.",
+          "Land handed over while the war goes on is weighed the same way; a ceasefire or a peace still hands it over as agreed.",
+        ],
+      },
+    ],
+  },
+  {
+    // The real-time clock outran the writing at the faster speeds and stood on "waiting for the AI"
+    // (runtime/realTimeClock.js pacedDayMs): it now slows to arrive as the next period lands.
+    id: "2026-12-real-time-pacing",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Real time keeps moving",
+        items: [
+          "At the faster speeds the clock no longer races to the end of the days written and stands there waiting for the AI.",
+          "While the next stretch is still being written, the clock slows down just enough to reach the end as it arrives, and the bar says so.",
+          "The clock learns how long the AI takes in your game and paces itself by it.",
+        ],
+      },
+    ],
+  },
+  {
+    // A long skip written in parts showed its later parts the map and figures of the skip's first day.
+    id: "2026-12-long-skip-current-map",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Long skips keep track of the world",
+        items: [
+          "A long time skip written in several parts now shows each part the map, troops and figures as the earlier parts left them.",
+          "Cities taken early in a skip are no longer taken a second time, and countries no longer fight on from ground they have lost.",
+        ],
+      },
+    ],
+  },
+  {
+    // Undo was unlimited, so a turn could be re-rolled until it went well.
+    id: "2026-12-limited-undo",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Undo is limited on the hard levels",
+        items: [
+          "On Hard you can take a turn back 6 times in a game, on Very Hard 3 times, and on Impossible once.",
+          "The other levels keep unlimited Undo.",
+        ],
+      },
+    ],
+  },
+  {
+    // An enemy leader could be talked in the chat into any peace, even annexing or puppeting itself.
+    id: "2026-12-peace-within-the-war",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Peace follows the battlefield",
+        items: [
+          "Enemy leaders can no longer be talked in the chat into a peace their war does not justify.",
+          "Terms that ask for far more than you have won, such as a country's annexation or its surrender as your puppet while it still holds out, are turned down whatever its leader says.",
+          "Win the ground first, and wear the enemy down: the more it has lost, the more it will give.",
+        ],
+      },
+    ],
+  },
+  {
+    // Real time: an order given mid-month only counts from the next period, and the bar never said when.
+    id: "2026-12-real-time-orders-date",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Real time: when your orders count",
+        items: [
+          "The real-time bar now shows the date from which new orders take effect: the end of the month being played.",
+          "Press Act now to have them count from today instead.",
+          "Editing your orders again and again no longer restarts the next month's writing every few seconds; it waits until you have paused for a while.",
+        ],
+      },
+    ],
+  },
+  {
+    // Real time showed the end of the month in Statistics and the War Room (the fork's owner, 2026-12-09).
+    id: "2026-12-real-time-no-spoilers",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "No peeking at the end of the month",
+        items: [
+          "While Real time plays a month, Statistics and the War Room now show the world as it stands on the clock's date.",
+          "Figures, troops and fronts you could not know yet no longer appear before the clock reaches them.",
+        ],
+      },
+    ],
+  },
+  {
+    // Real time had no auto-pause: a war on the player or a lost region passed while the clock ran.
+    id: "2026-12-real-time-autopause",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Real time stops for what matters",
+        items: [
+          "The clock now pauses by itself when a war is declared on you, you lose a region or peace is offered.",
+          "Press Play to carry on once you have decided what to do.",
+          "Switch it off with the Auto-pause button under the date if you prefer the clock to run on.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "2026-12-even-event-pace",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "The same pace for every skip",
+        items: [
+          "A week of skipping no longer feels busier than a month: the number of events per day is now about the same for short skips.",
+          "Longer skips and the fast speeds of real time still bring more events, up to what one chronicle can hold.",
+        ],
+      },
+    ],
+  },
+  {
     // "Failed: GM transaction is no longer valid: $.countryStatPatches[0].country could not resolve existing polity"
     // (the fork's owner, 2026-12-04): a polity keyed in Cyrillic folded to an empty identity (runtime/polityIdentity.js,
     // ownerNames.js), so the Stats patch the preview stored under its own key failed at Apply.

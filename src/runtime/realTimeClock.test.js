@@ -119,3 +119,42 @@ test("a month is read in the order the clock meets it", async () => {
   assert.equal(eventsReachedBy(inDateOrder([a, c, d], "1912-02-01"), "1912-02-05"), 2);
   assert.deepEqual(inDateOrder(null), []);
 });
+
+import { isPausingEvent, pausesBetween } from "./realTimeClock.js";
+
+test("auto-pause stops on player-related wars, losses and peace offers only", () => {
+  assert.equal(isPausingEvent({ playerRelated: true, importance: "major", title: "Germany declares war on you" }), true);
+  assert.equal(isPausingEvent({ playerRelated: true, importance: "major", title: "Paris captured" }), true);
+  assert.equal(isPausingEvent({ playerRelated: true, importance: "high", tags: ["Diplomacy"], title: "Peace offered" }), true);
+  assert.equal(isPausingEvent({ playerRelated: false, importance: "major", title: "France declares war on Spain" }), false);
+  assert.equal(isPausingEvent({ playerRelated: true, importance: "minor", title: "Harvest festival" }), false);
+  assert.equal(pausesBetween([{}, { playerRelated: true, importance: "major", title: "War declared on you" }], 0, 1), false);
+  assert.equal(pausesBetween([{}, { playerRelated: true, importance: "major", title: "War declared on you" }], 1, 2), true);
+});
+
+test("the clock slows to wait for the period being written instead of standing at its end", async () => {
+  const { pacedDayMs, writeLeftMs, nextWriteEstimate, REAL_TIME_PACED_SLOWEST_MS, REAL_TIME_DEFAULT_WRITE_MS } = await import("./realTimeClock.js");
+  // Nothing being written: the speed as chosen.
+  assert.equal(pacedDayMs(3, 0, 90, 0), REAL_TIME_SPEEDS[3]);
+  // 90 s of writing left over 90 days at the fastest speed: a second a day, so
+  // the clock reaches the end as the writing lands, not 63 s before it.
+  assert.equal(pacedDayMs(3, 0, 90, 90000), 1000);
+  // Slower than the writing needs: unchanged.
+  assert.equal(pacedDayMs(0, 0, 30, 30000), REAL_TIME_SPEEDS[0]);
+  // Never slower than the cap, even on the last day.
+  assert.equal(pacedDayMs(3, 89.9, 90, 60000), REAL_TIME_PACED_SLOWEST_MS);
+  assert.equal(pacedDayMs(3, 90, 90, 60000), REAL_TIME_SPEEDS[3]);
+  // Time left: the estimate less what passed, never under a quarter of it.
+  assert.equal(writeLeftMs(1000, 31000, 90000), 60000);
+  assert.equal(writeLeftMs(0, 500000, 80000), 20000);
+  assert.equal(writeLeftMs(0, 0), REAL_TIME_DEFAULT_WRITE_MS);
+  // The estimate follows what was measured, halfway each time.
+  assert.equal(nextWriteEstimate(90000, 150000), 120000);
+  assert.equal(nextWriteEstimate(0, 70000), 70000);
+  assert.equal(nextWriteEstimate(90000, NaN), 90000);
+});
+
+test("a day may be given its own length", () => {
+  assert.equal(advanceDay(0, 1000, 3, 30, 1000), 1);
+  assert.equal(advanceDay(0, 1000, 3, 30, 0), 1000 / REAL_TIME_SPEEDS[3]);
+});

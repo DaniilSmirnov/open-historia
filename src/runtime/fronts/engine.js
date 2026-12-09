@@ -24,6 +24,7 @@
 // and is run again in full with them.
 
 import { attritionReport } from "./attrition.js";
+import { defensivePower, offensivePower } from "./combat.js";
 import { addGameDays, compareGameDates, diffGameDays, gameDateYear } from "../gameDates.js";
 import { waterTypeIds } from "../regionTypes.js";
 import { ADVANCE_KM_PER_DAY, OVERLAND_KM_PER_DAY, eraOf, yearInEra } from "../unitMotion.js";
@@ -57,6 +58,7 @@ import {
   REINFORCED_SIZE_MOST,
   REINFORCE_MOST,
   REINFORCE_ORDER,
+  STORY_CAPTURE_ODDS,
   STORY_TAKER_REACH_KM,
   REINFORCE_USUAL_SHARE,
   SCENARIO_MARK,
@@ -1792,11 +1794,40 @@ const captureRefused = (battles, regionId, taker) => {
     const { cells, areaKm2, inside, near } = regionTakers(battle, side, region);
     if (!cells.some((cell) => battle.field.holders[cell] === 1 - side)) continue;
     if (inside.length + near.length < takersFor(areaKm2).least) {
-      return { battlefield: battle.name, region: battle.arena.names[region] || regionId };
+      return { battlefield: battle.name, region: battle.arena.names[region] || regionId, why: "too-few" };
+    }
+    // Nor where the other side's troops in and near it outweigh those the taker brings (STORY_CAPTURE_ODDS), each
+    // with what the difficulty gives its side (battle.edge): the story does not take what the battle would not.
+    const held = regionTakers(battle, 1 - side, region);
+    let holding = 0;
+    for (const troop of held.inside) holding += defensivePower(battle, 1 - side, troop);
+    for (const { troop } of held.near) holding += defensivePower(battle, 1 - side, troop, false);
+    if (holding > 0) {
+      let brought = 0;
+      for (const troop of inside) brought += offensivePower(battle, side, troop);
+      for (const { troop } of near) brought += offensivePower(battle, side, troop);
+      if (brought < holding * STORY_CAPTURE_ODDS) return { battlefield: battle.name, region: battle.arena.names[region] || regionId, why: "outmatched" };
     }
   }
   return null;
 };
+
+// Whether a change of control that is not a capture still has to be won: the region lies on a battlefield still
+// being fought (its war goes on), and it is handed to one side of it while the other holds some of it. A treaty
+// that ends a war, or land handed far from any front, needs nobody there; land handed across a live front is a
+// capture by another name, and is weighed as one (captureRefused).
+const handedAcrossFront = (run, regionId, taker) => run.battles.some((battle) => {
+  if (battle.status !== "active" || battle.closing || !battle.arena.indexOf.has(regionId)) return false;
+  const war = run.wars.get(battle.warId);
+  if (war && war.status !== "active") return false;
+  const side = sideOfName(battle, taker);
+  if (side < 0) return false;
+  const region = battle.arena.indexOf.get(regionId);
+  for (let index = 0; index < battle.field.size; index += 1) {
+    if (battle.field.play[index] && battle.arena.region[index] === region && battle.field.holders[index] === 1 - side) return true;
+  }
+  return false;
+});
 
 // A REGION THE STORY SAYS WAS TAKEN. "make sure the simulation ai is able to
 // say that a region is taken by an army which causes the nearest troops to move
@@ -1880,9 +1911,10 @@ const applyMoments = (run, day) => {
       // Someone other than the engine changed who controls a region: the world wins.
       const id = clean(moment.regionId);
       // Unless the story said an army took it and too few of its troops stand near to (captureRefused).
-      const refused = moment.capture === true ? captureRefused(run.battles, id, moment.to) : null;
+      // (And a transfer across a live front is weighed the same way: handedAcrossFront.)
+      const refused = moment.capture === true || handedAcrossFront(run, id, moment.to) ? captureRefused(run.battles, id, moment.to) : null;
       if (refused) {
-        run.notes.push({ kind: "capture-failed", regionId: id, region: refused.region, taker: clean(moment.to), battlefield: refused.battlefield, ...(moment.ref !== undefined ? { ref: moment.ref } : {}) });
+        run.notes.push({ kind: "capture-failed", regionId: id, region: refused.region, taker: clean(moment.to), battlefield: refused.battlefield, why: refused.why, ...(moment.ref !== undefined ? { ref: moment.ref } : {}) });
         if (clean(moment.ref)) (run.capturesRefused ??= new Set()).add(`${clean(moment.ref)}:${id}`);
         continue;
       }

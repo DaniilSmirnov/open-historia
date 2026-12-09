@@ -2,24 +2,25 @@
 
 // What difficulty is for.
 //
-// It decides how things tend to go for the player. On Very Easy almost
-// everything goes well for them; on Medium things happen realistically; on
-// Impossible almost everything goes poorly. The four levels between are the
-// steps of that ladder.
+// It sets how strong the player's OPPOSITION is: how able, alert, aggressive
+// and united their rivals are, how hard other governments bargain, how steady
+// the player's friends are, and how strong the armies fighting them are. The
+// player's own plan stays the first factor at every level: a well-founded
+// order is never failed for the level's sake, and a reckless one is never
+// saved by it. On a genuine toss-up the level leans only slightly.
 //
-// This reverses what the levels used to mean. They only changed how much
-// benefit of the doubt a plan got and how able the opposition was, and said
-// in as many words that the world never leaned for or against the human. A
-// player who chose Impossible got a strict referee, and one who chose Very
-// Easy a lenient one, and the game played much the same at both. The outcome
-// is now tilted, strongly at the two ends.
+// It used to tilt the outcome itself: on Very Easy almost every order came
+// off, on Impossible almost every one failed, however good the plan. The
+// level weighed more than the player's decisions, which is what players
+// complained of, so the verdict is the plan's again and the level is the
+// opponent's.
 //
 // What difficulty still never does:
 // - it never rewrites established canon, deterministic accounting, geography,
 //   territorial semantics or an explicit GM/editor instruction;
-// - it never produces an outcome with no cause: a reverse is bad luck, an
-//   able opponent, a flaw in the plan, a friend who wavered, and the text
-//   says which;
+// - it never produces an outcome with no cause: a reverse is an able
+//   opponent, a flaw in the plan, a friend who wavered, bad luck, and the
+//   text says which;
 // - it never ignores or forbids what the player orders: the attempt is
 //   always made and always gets an outcome;
 // - it is never named to the player.
@@ -59,62 +60,60 @@ export const DIFFICULTY_LEVELS = [
     id: "very-easy",
     label: "Very Easy",
     emoji: "😴",
-    blurb: "Almost everything goes your way",
-    description: "Your orders succeed, usually in full. Luck and other governments break your way, and a setback is rare, small and soon mended.",
+    blurb: "Weak, passive rivals",
+    description: "Your plans decide what happens. Rivals are slow, passive and prone to mistakes, and seldom join forces.",
     profile: {
-      playerLeniency: "Very high",
+      playerLeniency: "Low",
       npcCompetence: "Relaxed",
       consequencePressure: "Low",
       diplomaticFirmness: "Soft",
     },
     effects: [
-      "Luck, timing and other governments' choices almost always break your way.",
-      "Ambiguous but reasonable player intent is interpreted generously.",
+      "A sound plan succeeds and a reckless one fails, as at every level.",
       "NPCs still pursue their interests, but react less quickly to marginal openings.",
-      "When several outcomes are equally plausible, the less punishing one is preferred.",
+      "Where an outcome is pure chance, it leans slightly your way.",
       "Technology advances at a realistic pace: what the era's science cannot yet build takes years of research, or is not built at all.",
       "On battlefields, armies fighting you fight at 85% of their strength and advance at 90% of their pace, with 70% of the usual reserves.",
     ],
     priority:
-      "Almost everything goes well for the player. Their orders succeed, usually in full; luck, timing and other governments' choices break their way; and a setback is rare, small and soon mended.",
+      "The player's rivals are weak and passive: slow to notice a threat, slow to act, prone to mistakes and seldom united. The player's plan still decides the outcome; where an outcome is pure chance, it leans slightly their way.",
     directives: {
       simulation:
-        "Tilt strongly toward the player. Their orders succeed, usually in full, wherever the supplied world state leaves any plausible way for them to; where a plan is thin, let circumstances supply what it lacked: a rival distracted, a timely defection, fair weather, a willing partner. Other governments remain themselves, but are slow to oppose the player, miss openings against them and choose the response that costs the player least. A setback to the player is rare, small and soon mended, and never cascades. Do not grant what the world state makes impossible, and do not falsify a figure.",
+        "The player's plan comes first: judge each order by its means, timing, preparation and support, as at every level; a sound order succeeds, and a reckless or impossible one still fails. What this level changes is the opposition: other governments are slow to see a threat, react late and half-heartedly, miss openings, make avoidable mistakes and rarely combine to oppose the player. Where an outcome is a genuine toss-up, lean slightly toward the player. Do not grant what the world state makes impossible, and do not falsify a figure.",
       diplomacy:
-        "Counterparts are ready to agree with the player. They read the player's proposals generously, ask little in return, overlook a slight, and say yes to whatever does not cost them a core interest; where they must refuse, they refuse courteously and offer another way. They still speak as themselves, and never give up their own survival or an explicit commitment.",
+        "Counterparts are easygoing negotiators: they read the player's proposals generously, ask a modest price, overlook a slight and seldom bluff. A proposal that costs them a core interest is still refused, courteously; they speak as themselves, and never give up their own survival or an explicit commitment.",
       interactive:
-        "Offer clear choices, most of which turn out well, and resolve what the player chooses in their favour: the plan works, the other side yields or blunders, and a poor choice costs little and can be put right. No hidden catch.",
+        "Offer clear choices whose results follow from their merits. The other side in the scene is outmatched, slow and makes mistakes, so a sensible choice pays off; a foolish one still costs something, though little and recoverable.",
     },
   }),
   makeLevel({
     id: "easy",
     label: "Easy",
     emoji: "🙂",
-    blurb: "Things usually go your way",
-    description: "Sound orders succeed and doubtful ones mostly come off. Setbacks happen, but stay modest and recoverable.",
+    blurb: "Cautious, slow rivals",
+    description: "Your plans decide what happens. Rivals guard their interests but react slowly and take few risks.",
     profile: {
-      playerLeniency: "High",
+      playerLeniency: "Low",
       npcCompetence: "Moderate",
       consequencePressure: "Low–medium",
       diplomaticFirmness: "Flexible",
     },
     effects: [
-      "Luck and other governments' choices lean your way.",
-      "Reasonable player plans receive some benefit of the doubt.",
+      "A sound plan succeeds and a reckless one fails, as at every level.",
       "NPCs protect obvious interests but are less aggressive about marginal advantages.",
-      "Setbacks matter, but uncertain failures tend not to cascade immediately.",
+      "Where an outcome is pure chance, it leans slightly your way.",
       "Technology advances at a realistic pace: what the era's science cannot yet build takes years of research, or is not built at all.",
       "On battlefields, armies fighting you fight at 93% of their strength and advance at 95% of their pace, with 85% of the usual reserves.",
     ],
     priority:
-      "Things usually go well for the player. Sound orders succeed and doubtful ones mostly come off; luck and other governments' choices lean their way; setbacks happen, stay modest and can be recovered from.",
+      "The player's rivals are cautious and slow: they guard their interests but miss marginal openings and rarely combine. The player's plan decides the outcome; a genuine toss-up leans a little their way.",
     directives: {
       simulation:
-        "Tilt toward the player. Sound orders succeed, and doubtful ones mostly come off, at least in good part; where several outcomes are plausible, choose one of the better ones for the player. Other governments protect their clear interests, but are slow to exploit the player's mistakes and seldom combine against them. Setbacks happen, stay modest and do not compound.",
+        "The player's plan comes first: judge each order by its means, timing, preparation and support; a sound order succeeds, a thin one partly succeeds, and a reckless one fails. What this level changes is the opposition: other governments act with modest competence, protect their clear interests, but react a step late, take few risks, are slow to exploit the player's mistakes and seldom combine. Where an outcome is a genuine toss-up, lean a little toward the player. Setbacks stay in proportion to their cause.",
       diplomacy:
-        "Counterparts are well disposed to the player: flexible, constructive, content with a workable bargain rather than the last concession, and willing to save the player's face. Red lines, alliances and wars still count.",
+        "Counterparts are flexible and constructive: content with a workable bargain rather than the last concession, and willing to save the player's face. Red lines, alliances and wars still count, and a poor offer still gets a poor answer.",
       interactive:
-        "Offer real trade-offs with more good routes than bad, and resolve the player's choice a little better than a neutral reading would. A mistake stays recoverable unless canon already makes it grave.",
+        "Offer real trade-offs. The other side in the scene is competent but cautious, so preparation is rewarded and a mistake stays recoverable unless canon already makes it grave.",
     },
   }),
   makeLevel({
@@ -151,70 +150,70 @@ export const DIFFICULTY_LEVELS = [
     id: "hard",
     label: "Hard",
     emoji: "😰",
-    blurb: "Things often go against you",
-    description: "Your orders meet friction, delay and extra cost. Rivals are firm and quick to use an opening.",
+    blurb: "Able, assertive rivals",
+    description: "Your plans decide what happens, but rivals are quick and firm, and join forces when it suits them.",
     profile: {
-      playerLeniency: "Low",
+      playerLeniency: "None",
       npcCompetence: "High",
       consequencePressure: "High",
       diplomaticFirmness: "Firm",
     },
     effects: [
-      "Luck and other governments' choices lean against you.",
-      "Vague or under-resourced plans receive little benefit of the doubt.",
+      "A sound plan succeeds and a reckless one fails, as at every level.",
       "NPCs react promptly to threats and exploit clear opportunities they can actually perceive.",
       "Political, military, diplomatic, and economic mistakes have durable consequences.",
+      "Where an outcome is pure chance, it leans slightly against you.",
       "Technology advances at a realistic pace: what the era's science cannot yet build takes years of research, or is not built at all.",
       "On battlefields, armies fighting you fight at 115% of their strength and advance at 110% of their pace, with 130% of the usual reserves.",
     ],
     priority:
-      "Things often go poorly for the player. Their orders meet friction, delay and extra cost; rivals are firm and quick to use an opening; a full success takes a well-founded order, and a weak one fails.",
+      "The player's rivals are able and assertive: quick to see a threat or an opening, firm in bargaining, ready to combine. The player's plan decides the outcome, but has to reckon with them; a genuine toss-up leans a little against the player.",
     directives: {
       simulation:
-        "Tilt against the player. Their orders meet friction: delay, extra cost, resistance, a part of the aim missed. Only a well-founded order, with the means, the timing and the support it needs, succeeds in full; a vague or under-supplied one fails. Where several outcomes are plausible, choose one of the worse ones for the player. Other governments notice and use an opening promptly, hold firm, and work together against the player where their interests allow. Mistakes leave lasting marks. Every reverse has a cause the narration states.",
+        "The player's plan comes first: judge each order by its means, timing, preparation and support; a well-prepared order succeeds even against this opposition, and a vague or under-supplied one meets the resistance it invites. What this level changes is the opposition: other governments read the situation well, react promptly, exploit clear openings they can perceive, hold firm and combine against the player where their interests allow. Where an outcome is a genuine toss-up, lean a little against the player. Mistakes leave lasting marks where the causal chain supports them, and every reverse has a cause the narration states.",
       diplomacy:
         "Counterparts are firm with the player: they notice a weak offer, ask a real price for cooperation, hold their red lines, remember a breach, and often say no or not yet. A genuinely good bargain can still be struck.",
       interactive:
-        "Offer hard trade-offs with no safe option, and resolve the player's choice somewhat worse than a neutral reading would: what could go wrong partly does. Preparation and leverage still earn a better result.",
+        "Offer hard trade-offs. The other side in the scene is able and acts promptly, so what is left unprepared can go wrong; preparation and leverage still earn a good result, as at every level.",
     },
   }),
   makeLevel({
     id: "very-hard",
     label: "Very Hard",
     emoji: "🔥",
-    blurb: "Things usually go against you",
-    description: "Most orders fall short, stall or cost much more than planned. Rivals act ably and friends are cautious.",
+    blurb: "Shrewd, aggressive rivals",
+    description: "Your plans decide what happens, but rivals are shrewd and aggressive, and friends are cautious. A plan needs clear means and support.",
     profile: {
-      playerLeniency: "Very low",
+      playerLeniency: "None",
       npcCompetence: "Very high",
       consequencePressure: "Very high",
       diplomaticFirmness: "Very firm",
     },
     effects: [
-      "Luck, timing and other governments' choices usually break against you.",
-      "Plans need clear means, sequencing, and political or diplomatic support.",
+      "A sound plan succeeds and a reckless one fails, as at every level.",
       "NPCs use available intelligence and existing relationships efficiently.",
       "Serious mistakes can trigger second-order consequences when the causal chain supports them.",
+      "Where an outcome is pure chance, it leans against you.",
       "Technology advances at a realistic pace: what the era's science cannot yet build takes years of research, or is not built at all.",
       "On battlefields, armies fighting you fight at 135% of their strength and advance at 120% of their pace, with 175% of the usual reserves.",
     ],
     priority:
-      "Things usually go poorly for the player. Most of their orders fall short, stall or cost much more than planned; luck and other governments' choices lean against them; rivals act ably and friends are cautious; a success is partial more often than whole.",
+      "The player's rivals are shrewd and aggressive: they use their intelligence well, strike at weaknesses and coordinate; friends are cautious. The player's plan decides the outcome, but needs real means and support to prevail; a toss-up leans against the player.",
     directives: {
       simulation:
-        "Tilt hard against the player. Most of their orders fall short, stall or cost much more than planned; a success is usually partial and paid for. Luck, timing and third parties' choices lean against them. Other governments act ably, exploit every exposed weakness quickly and combine against the player when it serves them; the player's friends are cautious and slow to help. Mistakes compound. Only an order with strong means and little that can go wrong succeeds cleanly. Every reverse has a cause the narration states, and nothing is granted or denied against the supplied facts.",
+        "The player's plan comes first: judge each order by its means, timing, preparation and support; a strong, well-founded order still succeeds, while a thin one is found out and exploited. What this level changes is the opposition: other governments act ably, use the intelligence they could plausibly have, exploit exposed weaknesses quickly, take the initiative and combine against the player when it serves them; the player's friends are cautious and slow to help. Where an outcome is a genuine toss-up, lean against the player. Every reverse has a cause the narration states, and nothing is granted or denied against the supplied facts.",
       diplomacy:
         "Counterparts are hard on the player: sceptical, demanding, quick to raise their price, slow to trust and ready to walk away. They usually refuse, delay or attach conditions; agreement comes only for clear and convincing value, and friends hedge.",
       interactive:
-        "Make every choice costly, and resolve the player's choice clearly worse than a neutral reading would: shortcuts fail, complications arrive, and a serious mistake cascades. A well-prepared choice limits the damage rather than escaping it.",
+        "Make choices costly. The other side in the scene is shrewd and seizes on any weakness, so shortcuts fail; a well-prepared choice still succeeds, at a price.",
     },
   }),
   makeLevel({
     id: "impossible",
     label: "Impossible",
     emoji: "💀",
-    blurb: "Almost everything goes against you",
-    description: "Your orders fail, stall or succeed only in part and at a price. Luck and other governments break against you, and a clean success is rare.",
+    blurb: "Ruthless, elite rivals",
+    description: "Your plans still decide what happens, but every rival plays at its best and friends waver. Only careful, well-backed plans prevail.",
     profile: {
       playerLeniency: "None",
       npcCompetence: "Elite",
@@ -222,22 +221,22 @@ export const DIFFICULTY_LEVELS = [
       diplomaticFirmness: "Maximum",
     },
     effects: [
-      "Luck, timing and other governments' choices almost always break against you.",
-      "Ambiguity is resolved conservatively; success needs explicit capability and leverage.",
+      "A sound plan succeeds and a reckless one fails, as at every level.",
       "NPCs act near the top of plausible competence without omniscience.",
       "Failures can cascade fully when each step is causally supported.",
+      "Where an outcome is pure chance, it leans against you.",
       "Technology advances at a realistic pace: what the era's science cannot yet build takes years of research, or is not built at all.",
       "On battlefields, armies fighting you have a huge advantage: they fight at 175% of their strength and advance at 140% of their pace, with 300% of the usual reserves.",
     ],
     priority:
-      "Almost everything goes poorly for the player. Their orders fail, stall, cost far more than planned or succeed only in part and at a price; luck, timing and other governments' choices break against them; rivals act at their best and friends waver; a clean success is rare.",
+      "The player's rivals play at their best: elite, ruthless, quick to strike and to combine; friends waver. The player's plan still decides the outcome, and only a careful, well-backed one prevails; a toss-up leans against the player.",
     directives: {
       simulation:
-        "Tilt as far against the player as a believable world allows. Their orders fail, stall, cost far more than planned, or succeed only in part and at a price; a clean success is rare, and comes only where failure would contradict the supplied facts. Luck, timing, weather, accident and third parties' choices break against them. Rivals act at their best, see the player's weaknesses, strike at the worst moment and combine against them; friends waver, delay, ask more and sometimes abandon them. Failures cascade. Every reverse must have a cause the narration states: bad fortune, an able opponent, a flaw in the plan, a failure of nerve or of supply. Never rewrite an established fact or figure to bring it about, and always let the player's order be attempted and have its outcome.",
+        "The player's plan comes first: judge each order by its means, timing, preparation and support. A careful order with the means, timing and support it needs still succeeds, though the opposition makes it costly; a vague, rash or under-supplied one fails. What this level changes is the opposition: rivals act near the top of plausible competence without omniscience, read the player's weaknesses, strike at the worst moment, take the initiative and combine against the player; friends waver, ask more and are slow to help. Where an outcome is a genuine toss-up, lean against the player. Failures cascade only where each step is causally supported. Every reverse must have a cause the narration states: an able opponent, a flaw in the plan, a failure of nerve or of supply, bad fortune. Never rewrite an established fact or figure to bring it about, and always let the player's order be attempted and have its outcome.",
       diplomacy:
-        "Counterparts give the player almost nothing. They refuse, stall or demand far more than is offered; they doubt the player's word, exploit every weakness in the player's position and take offence readily. Friends waver, and ask a high price for what they once gave freely. Agreement is possible only where refusing would plainly ruin the counterpart, and then on the counterpart's terms.",
+        "Counterparts bargain at their hardest: they doubt the player's word, exploit every weakness in the player's position, demand a high price and walk away from a weak offer; friends hedge. A proposal that genuinely serves the counterpart's interests can still be agreed, on firm terms.",
       interactive:
-        "Every choice carries a serious cost, and the player's choice goes badly: what can go wrong does, the other side acts at its best, and a mistake cascades. The most the player's best choice earns is a narrow and costly escape. Each reverse still has a cause the scene shows.",
+        "Every choice carries a real cost: the other side in the scene acts at its best and punishes any weakness. A well-prepared choice still wins through, at a price; a careless one goes badly.",
     },
   }),
 ];
@@ -254,13 +253,24 @@ export const normalizeDifficulty = (value) => {
   return DIFFICULTY_LEVELS.some((level) => level.id === id) ? id : DEFAULT_DIFFICULTY;
 };
 
+// How many times a game may take a turn back, in all, by difficulty. The AI's
+// answers are random, so unlimited Undo lets a turn be re-rolled until it goes
+// the player's way. Infinity means no limit (the default for every level not
+// listed). The count is kept in the game as `undosUsed`.
+const UNDO_LIMITS = { hard: 6, "very-hard": 3, impossible: 1 };
+
+export const undoLimitFor = (difficulty) => UNDO_LIMITS[normalizeDifficulty(difficulty)] ?? Infinity;
+
+export const undosLeft = (difficulty, used = 0) =>
+  Math.max(0, undoLimitFor(difficulty) - Math.max(0, Number(used) || 0));
+
 export const difficultyMeta = (value) =>
   DIFFICULTY_LEVELS.find((level) => level.id === normalizeDifficulty(value)) ||
   DIFFICULTY_LEVELS[2];
 
 const DIFFICULTY_SCOPES = new Set(["simulation", "diplomacy", "interactive"]);
 
-const DIFFICULTY_DOCTRINE = "Difficulty decides how things tend to go for the player: how often their orders succeed, which way luck, timing and other governments' choices break, and how firm their rivals and how steady their friends are. It tilts what is uncertain. It never changes established canon, deterministic accounting, geography, territorial semantics, or explicit GM/editor instructions; every outcome it produces has a cause the text gives; and the player's order is always attempted and always gets an outcome.";
+const DIFFICULTY_DOCTRINE = "Difficulty sets the player's opposition, not the verdict on the player's plan. The plan decides first, at every level: an order succeeds or fails on its means, its timing, its preparation and the support behind it. Difficulty decides how able, alert, aggressive and united the player's rivals are, how hard other governments bargain and how steady the player's friends are, and leans only slightly on outcomes that are genuine toss-ups. It never changes established canon, deterministic accounting, geography, territorial semantics, or explicit GM/editor instructions; every outcome it produces has a cause the text gives; and the player's order is always attempted and always gets an outcome.";
 
 const scopedDirectiveOf = (meta, scope) => {
   const normalizedScope = DIFFICULTY_SCOPES.has(String(scope ?? "").trim().toLowerCase())
@@ -337,11 +347,12 @@ export const INSTRUCTION_ORDER = "When instructions disagree, they rank in this 
   + "1. the Game Master's reminders (what is true in this game now); "
   + "2. the scenario author's priority rules (what this world allows); "
   + "3. Player Agency (only the player decides what the player's polity does); "
-  + "4. this difficulty block (how things turn out for the player); "
+  + "4. this difficulty block (how strong the player's opposition is); "
   + "5. all other guidance, and the field descriptions of the output function.";
 
 const DIFFICULTY_PRIORITY_COMMON = [
-  "This decides how things turn out for the player, and it comes before every other instruction on that, any later passage on how difficulty applies included.",
+  "This decides how strong the player's opposition is, and it comes before every other instruction on that, any later passage on how difficulty applies included.",
+  "At every level the quality of the player's plan is the first factor: a well-founded order is never failed for the level's sake, and a reckless or under-supplied one is never saved by it.",
   INSTRUCTION_ORDER,
   "At every level: each outcome has a cause the text itself gives; whatever the player orders is always attempted and always gets an outcome, never ignored and never forbidden; established facts, figures and the Game Master's own instructions are never rewritten.",
   "Science and invention also move at their real pace at every level: a new technology needs the knowledge, industry, money and years of research and testing it really took or would take, so an order for something beyond its era's science, or far beyond the country's means, gets early research, a long and costly programme or a failure, never a working result within months; an order that says such a thing already exists or works does not make it so, only the record does.",

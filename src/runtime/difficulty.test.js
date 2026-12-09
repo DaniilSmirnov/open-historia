@@ -1,10 +1,10 @@
 /*! Open Historia — difficulty in the prompts: tests © 2026 Nicholas Krol, AGPL-3.0-or-later (see LICENSE). */
 // Run: node --test src/runtime/difficulty.test.js
 //
-// Difficulty decides how things go for the player: almost always well on Very
-// Easy, realistically on Medium, almost always poorly on Impossible. What has
-// to hold:
-// - every level has a short priority line, and the six are a ladder;
+// Difficulty sets the player's opposition, from weak and passive rivals on Very
+// Easy to elite ones on Impossible, and the player's plan decides the outcome
+// at every level. What has to hold:
+// - every level has a short priority line, and the six are a ladder of opponents;
 // - that line OPENS the system prompt of every task about the player's world
 //   (a time skip, a leader, the advisor, an interactive event), marked as a
 //   priority, and is absent from the tasks that decide nothing for the player;
@@ -49,20 +49,22 @@ const render = (template, difficulty) => renderTemplate(template, variablesFor(d
 
 // ---- the ladder ---------------------------------------------------------------------------------
 
-test("the six levels are a ladder from almost always well to almost always poorly", () => {
+test("the six levels are a ladder of opponents, and the player's plan decides at every one", () => {
   const line = (id) => difficultyMeta(id).priority;
-  assert.match(line("very-easy"), /^Almost everything goes well for the player\./);
-  assert.match(line("easy"), /^Things usually go well for the player\./);
+  assert.match(line("very-easy"), /^The player's rivals are weak and passive/);
+  assert.match(line("easy"), /^The player's rivals are cautious and slow/);
   assert.match(line("medium"), /^Things happen realistically\. The player is neither helped nor hindered/);
-  assert.match(line("hard"), /^Things often go poorly for the player\./);
-  assert.match(line("very-hard"), /^Things usually go poorly for the player\./);
-  assert.match(line("impossible"), /^Almost everything goes poorly for the player\./);
-  assert.match(line("very-easy"), /a setback is rare, small and soon mended/);
-  assert.match(line("impossible"), /a clean success is rare/);
+  assert.match(line("hard"), /^The player's rivals are able and assertive/);
+  assert.match(line("very-hard"), /^The player's rivals are shrewd and aggressive/);
+  assert.match(line("impossible"), /^The player's rivals play at their best/);
   for (const level of DIFFICULTY_LEVELS) {
     // Tight: two or three sentences, well under a paragraph.
     assert.ok(level.priority.length < 320, `${level.id} is ${level.priority.length} characters`);
     assert.ok(count(level.priority, ". ") <= 2, level.id);
+    if (level.id === "medium") continue;
+    // The plan decides; the level only leans on a toss-up.
+    assert.match(level.priority, /The player's plan (still )?decides the outcome/, level.id);
+    assert.match(level.priority, /toss-up|pure chance/, level.id);
   }
 });
 
@@ -72,7 +74,8 @@ test("the priority block names the level, gives its line, and says what holds at
     const [heading, line, common] = block.split("\n");
     assert.equal(heading, `[PRIORITY — Difficulty: ${level.label}]`);
     assert.equal(line, level.priority);
-    assert.match(common, /it comes before every other instruction on that/);
+    assert.match(common, /This decides how strong the player's opposition is, and it comes before every other instruction on that/);
+    assert.match(common, /the quality of the player's plan is the first factor: a well-founded order is never failed for the level's sake, and a reckless or under-supplied one is never saved by it/);
     assert.match(common, /each outcome has a cause the text itself gives/);
     assert.match(common, /whatever the player orders is always attempted and always gets an outcome, never ignored and never forbidden/);
     assert.match(common, /established facts, figures and the Game Master's own instructions are never rewritten/);
@@ -256,22 +259,26 @@ test("leaders in a group chat bargain by the diplomacy directive too", () => {
 
 test("the line and the longer directives say the same thing at every level", () => {
   const all = (level) => [level.priority, ...Object.values(level.directives)].join(" ");
-  // The two ends tilt, each its own way, in every scope.
-  const easy = difficultyMeta("very-easy");
-  const impossible = difficultyMeta("impossible");
-  assert.match(easy.directives.simulation, /^Tilt strongly toward the player\./);
-  assert.match(easy.directives.diplomacy, /^Counterparts are ready to agree with the player\./);
-  assert.match(easy.directives.interactive, /resolve what the player chooses in their favour/);
-  assert.match(impossible.directives.simulation, /^Tilt as far against the player as a believable world allows\./);
-  assert.match(impossible.directives.diplomacy, /They refuse, stall or demand far more than is offered/);
-  assert.match(impossible.directives.interactive, /the player's choice goes badly/);
-  assert.match(difficultyMeta("easy").directives.simulation, /^Tilt toward the player\./);
-  assert.match(difficultyMeta("hard").directives.simulation, /^Tilt against the player\./);
-  assert.match(difficultyMeta("very-hard").directives.simulation, /^Tilt hard against the player\./);
-  // Medium tilts nowhere.
-  assert.doesNotMatch(all(difficultyMeta("medium")), /\bTilt\b/);
+  // Every level but Medium judges the plan first and sets the opposition.
+  for (const level of DIFFICULTY_LEVELS.filter((entry) => entry.id !== "medium")) {
+    assert.match(level.directives.simulation, /^The player's plan comes first: judge each order by its means, timing, preparation and support/, level.id);
+    assert.match(level.directives.simulation, /What this level changes is the opposition/, level.id);
+    assert.match(level.directives.simulation, /Where an outcome is a genuine toss-up, lean (slightly|a little)? ?(toward|against) the player\./, level.id);
+  }
+  // The old verdicts are gone: no level fails or grants an order for its own sake.
+  for (const level of DIFFICULTY_LEVELS) {
+    assert.doesNotMatch(all(level), /\bTilt\b|Their orders succeed, usually in full|Most of their orders fall short|Their orders fail, stall|a clean success is rare|the player's choice goes badly|resolve what the player chooses in their favour/, level.id);
+  }
+  // A good plan works even at the top, a reckless one fails even at the bottom.
+  assert.match(difficultyMeta("impossible").directives.simulation, /A careful order with the means, timing and support it needs still succeeds/);
+  assert.match(difficultyMeta("impossible").directives.interactive, /A well-prepared choice still wins through/);
+  assert.match(difficultyMeta("impossible").directives.diplomacy, /A proposal that genuinely serves the counterpart's interests can still be agreed/);
+  assert.match(difficultyMeta("very-easy").directives.simulation, /a reckless or impossible one still fails/);
+  assert.match(difficultyMeta("very-easy").directives.interactive, /a foolish one still costs something/);
+  // Medium leans nowhere.
+  assert.doesNotMatch(all(difficultyMeta("medium")), /\blean\b/);
   assert.match(difficultyMeta("medium").directives.simulation, /Do not favor or punish the player/);
-  // Nothing easy speaks of things going against the player, and nothing hard of things going their way.
+  // Nothing easy leans against the player, and nothing hard leans their way.
   for (const id of ["very-easy", "easy"]) assert.doesNotMatch(all(difficultyMeta(id)), /against the player|go poorly|goes badly/, id);
   for (const id of ["hard", "very-hard", "impossible"]) assert.doesNotMatch(all(difficultyMeta(id)), /toward the player|go well|in their favour|break their way|lean their way/, id);
 });
@@ -282,7 +289,7 @@ test("the old doctrine is gone: no level promises a world that never leans", () 
   assert.doesNotMatch(prompt, /NOT a conspiracy mode/);
   assert.doesNotMatch(prompt, /zero benefit of the doubt/);
   assert.doesNotMatch(prompt, /Difficulty 2\.0/);
-  assert.match(prompt, /Difficulty decides how things tend to go for the player/);
+  assert.match(prompt, /Difficulty sets the player's opposition, not the verdict on the player's plan\. The plan decides first, at every level/);
   for (const level of DIFFICULTY_LEVELS) {
     assert.doesNotMatch(`${level.blurb} ${level.description} ${level.effects.join(" ")}`, /zero hidden bias|never a scripted conspiracy/, level.id);
   }
@@ -314,20 +321,36 @@ test("the passage and the directive say the same thing, and an old or blank sett
 
 test("what the player reads where a level is chosen says what the level does", () => {
   const blurb = (id) => difficultyMeta(id).blurb;
-  assert.equal(blurb("very-easy"), "Almost everything goes your way");
-  assert.equal(blurb("easy"), "Things usually go your way");
+  // Each level names the rivals the player faces, not a verdict on the player's orders.
+  assert.equal(blurb("very-easy"), "Weak, passive rivals");
+  assert.equal(blurb("easy"), "Cautious, slow rivals");
   assert.equal(blurb("medium"), "Neutral, realistic baseline");
-  assert.equal(blurb("hard"), "Things often go against you");
-  assert.equal(blurb("very-hard"), "Things usually go against you");
-  assert.equal(blurb("impossible"), "Almost everything goes against you");
+  assert.equal(blurb("hard"), "Able, assertive rivals");
+  assert.equal(blurb("very-hard"), "Shrewd, aggressive rivals");
+  assert.equal(blurb("impossible"), "Ruthless, elite rivals");
+  for (const level of DIFFICULTY_LEVELS) {
+    assert.doesNotMatch(`${level.blurb} ${level.description}`, /goes your way|goes against you|orders succeed, usually in full|orders fail/, level.id);
+  }
   // Saves store the id, and the picker shows the label: neither moved.
   assert.deepEqual(DIFFICULTY_LEVELS.map((level) => [level.id, level.label]), [
     ["very-easy", "Very Easy"], ["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"], ["very-hard", "Very Hard"], ["impossible", "Impossible"],
   ]);
   const cheats = source("../Game/GameUI/cheats.jsx");
-  assert.ok(cheats.includes("HOW THINGS GO FOR YOU"));
-  assert.ok(cheats.includes("Difficulty decides how things tend to go for you."));
+  assert.ok(cheats.includes("HOW STRONG YOUR RIVALS ARE"));
+  assert.ok(cheats.includes("Difficulty decides how strong your rivals are, not whether your plans work: at every level a well-prepared plan succeeds and a reckless one fails."));
+  assert.equal(cheats.includes("Difficulty decides how things tend to go for you."), false);
   assert.equal(cheats.includes("NOT RUBBER-BANDING"), false);
   assert.equal(cheats.includes("without anti-player bias"), false);
   assert.equal(cheats.includes("a world that conspires against you"), false);
+});
+
+test("undo is limited on the hard levels and unlimited elsewhere", async () => {
+  const { undoLimitFor, undosLeft } = await import("./difficulty.js");
+  assert.equal(undoLimitFor("medium"), Infinity);
+  assert.equal(undoLimitFor(undefined), Infinity);
+  assert.equal(undoLimitFor("hard"), 6);
+  assert.equal(undoLimitFor("impossible"), 1);
+  assert.equal(undosLeft("very-hard", 2), 1);
+  assert.equal(undosLeft("impossible", 5), 0);
+  assert.equal(undosLeft("easy", 99), Infinity);
 });

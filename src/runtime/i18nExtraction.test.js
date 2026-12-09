@@ -158,7 +158,7 @@ test("a difficulty level's profile values and effect bullets are read", () => {
     "Low", "Mistakes have durable consequences.", "NPCs react promptly to threats.", "Relaxed", "Soft", "Very high",
   ], "the model's directives and an id list are not interface text");
   const real = catalogOf(["src/runtime/difficulty.js"]);
-  for (const text of ["Interest-based", "Low–medium", "Ambiguous but reasonable player intent is interpreted generously."]) {
+  for (const text of ["Interest-based", "Low–medium", "A sound plan succeeds and a reckless one fails, as at every level."]) {
     assert.ok(real.has(text), `${text} is in the catalog`);
   }
 });

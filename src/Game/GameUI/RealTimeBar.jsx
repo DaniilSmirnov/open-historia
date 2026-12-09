@@ -19,6 +19,10 @@ const REAL_TIME_STATUS_LABELS = {
     applying: "opening…",
     cutting: "stopping…",
     ahead: "next: writing",
+    pacing: "slowed: next is being written",
+    // The month ahead is written again: the game changed under it.
+    rewriting: "next: rewriting for your changes",
+    rewritingNow: "rewriting the month for your changes…",
     ready: "next: ready",
 };
 
@@ -59,7 +63,10 @@ export const RealTimeBar = ({
     paused,
     speed,
     status,
+    ordersFrom = "",
     canAct,
+    autoPause = true,
+    onAutoPause,
     onTogglePause,
     onSpeed,
     onAct,
@@ -138,6 +145,18 @@ export const RealTimeBar = ({
         </span>
     ) : null}
     </span>
+    {onAutoPause ? (
+        <button
+        type="button"
+        className="oh-tap"
+        aria-pressed={autoPause}
+        title={autoPause ? "Auto-pause is on: the clock stops when a war is declared on you, you lose a region or peace is offered" : "Auto-pause is off"}
+        style={{ ...chip({ lit: autoPause }), fontSize: "0.7rem" }}
+        onClick={() => onAutoPause(!autoPause)}
+        >
+        {"Auto-pause"}
+        </button>
+    ) : null}
     <button
     type="button"
     className="oh-tap"
@@ -155,6 +174,11 @@ export const RealTimeBar = ({
     Act now
     </button>
     </div>
+    {ordersFrom ? (
+        <div style={{ color: "rgba(255,255,255,0.62)", fontSize: "0.72rem", width: "100%" }} title="New orders take effect when this month ends, or at once with Act now.">
+        Orders take effect from <strong style={{ color: "white" }}>{ordersFrom}</strong>
+        </div>
+    ) : null}
     </div>
     );
 };
