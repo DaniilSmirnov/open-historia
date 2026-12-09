@@ -229,6 +229,7 @@ import {
   POLL_RESULTS_FIELD,
   withoutGroupOps,
 } from "./gameplaySchemas.js";
+import { carryIntoPrefetchBase, comparePrefetchBase } from "../../runtime/prefetchFit.js";
 import { placeRostraLines, readSkipPollResults, readSkipPosts, rostraRefreshRules, socialFeedPromptBlock, withSkipPosts } from "../../runtime/socialFeed.js";
 import { knownPolityNames } from "../../runtime/countryInfoPanel.js";
 import { airOn, frontsOn, strategyNetOn, transportMediaOn, warPartsOffBlock } from "./frontsGate.js";
@@ -18443,6 +18444,7 @@ export const simulateTimelineJump = async ({ days, mode = "jump", onEvents, onPr
   phases.enter("reading");
   try {
   const bundle = withDiplomaticLedgerMigration(await readGameStateBundle({ force: true }));
+  if (prefetch) prefetchBase = { world: bundle.world, events: bundle.events };
   const baseColors = await readJson(JSON_URLS.colors, { defaultValue: {}, force: true });
   // Fractional days are allowed so sub-day skips (e.g. 6h = 0.25) work; the game
   // date only advances in whole days, so a sub-day skip keeps the same date.
@@ -18704,6 +18706,8 @@ export const simulateAutoJump = async ({ days = 365, signal, onEvents, onProgres
 // touches the save until then: no restore point, no round. A cut (Intervene) or
 // any other change of the round makes it stale, and it is thrown away.
 let prefetchedTurn = null;
+// What it read: the world and the events (prefetchAheadChanged).
+let prefetchBase = null;
 
 export const prefetchTimelineJump = async ({ days, signal, onProgress } = {}) => {
   discardPrefetchedTurn();
@@ -18712,23 +18716,41 @@ export const prefetchTimelineJump = async ({ days, signal, onProgress } = {}) =>
   } catch (error) {
     // A month written ahead is never held for the player: it is written
     // again when the clock gets there, with its notices if it fails then.
+    prefetchBase = null;
     discardHeldTurns();
     throw error;
   }
 };
 
 // Whether the save still stands as the month written ahead read it: the
-// round and date, and the world and the events, which it writes back whole.
-// The queued orders and the chats are read again at the write, so they may
-// have moved.
+// round and date, and what it writes back whole, the events and the world
+// (runtime/prefetchFit.js). A change to the player's own notes in the world (a
+// Rostra post, a goal, a reminder) is carried into it instead (`carried`); any
+// other is a reason to write it again (`changed`). The queued orders and the
+// chats are read again at the write, so they may have moved.
 const prefetchStillFits = async (applyArgs) => {
-  if (await heldTurnIsStale(applyArgs.baseGame)) return false;
+  if (await heldTurnIsStale(applyArgs.baseGame)) return { fits: false, changed: ["round"], carried: [] };
   try {
     const now = withDiplomaticLedgerMigration(await readGameStateBundle({ force: true }));
-    return JSON.stringify(now.world) === JSON.stringify(applyArgs.baseWorld)
-      && JSON.stringify(now.events) === JSON.stringify(applyArgs.baseEvents);
+    const fit = comparePrefetchBase({ baseWorld: applyArgs.baseWorld, baseEvents: applyArgs.baseEvents, world: now.world, events: now.events });
+    return { ...fit, world: now.world };
   } catch {
-    return false;
+    return { fits: false, changed: ["unreadable"], carried: [] };
+  }
+};
+
+// What the month being written ahead, or kept, read (prefetchBase, above): compared
+// with the save as the clock runs, so a change it cannot carry has it written
+// again at once, not at the month's end (GameUI/time.jsx). Null when there is none.
+export const prefetchAheadChanged = async () => {
+  const base = prefetchBase;
+  if (!base) return null;
+  try {
+    const now = withDiplomaticLedgerMigration(await readGameStateBundle({ force: true }));
+    if (prefetchBase !== base) return null;
+    return comparePrefetchBase({ baseWorld: base.world, baseEvents: base.events, world: now.world, events: now.events });
+  } catch {
+    return null;
   }
 };
 
@@ -18739,6 +18761,7 @@ export const hasPrefetchedTurn = () => Boolean(prefetchedTurn)
 export const discardPrefetchedTurn = () => {
   const had = Boolean(prefetchedTurn);
   prefetchedTurn = null;
+  prefetchBase = null;
   return had;
 };
 
@@ -18753,13 +18776,21 @@ export const applyPrefetchedTurn = async ({ signal } = {}) => {
     return null;
   }
   const { applyArgs } = kept;
-  if (!(await prefetchStillFits(applyArgs))) {
-    if (prefetchedTurn === kept) prefetchedTurn = null;
-    logDebugEvent("turn", "Real time: the month written ahead was thrown away; the game changed after it was read, so the month is written afresh.");
+  const fit = await prefetchStillFits(applyArgs);
+  if (!fit.fits) {
+    if (prefetchedTurn === kept) { prefetchedTurn = null; prefetchBase = null; }
+    logDebugEvent("turn", "Real time: the month written ahead was thrown away; the game changed after it was read, so the month is written afresh.", { changed: fit.changed });
     return null;
   }
   if (prefetchedTurn !== kept) return null;
   prefetchedTurn = null;
+  prefetchBase = null;
+  if (fit.carried.length) {
+    // The player's notes made since it was read land with it, not under it.
+    applyArgs.baseWorld = carryIntoPrefetchBase(applyArgs.baseWorld, fit.world, fit.carried);
+    if (applyArgs.projects?.bundle) applyArgs.projects = { ...applyArgs.projects, bundle: { ...applyArgs.projects.bundle, world: applyArgs.baseWorld } };
+    logDebugEvent("turn", "Real time: the month written ahead is kept; what changed since it was read is carried into it.", { carried: fit.carried });
+  }
   beginSimulation();
   try {
     if (applyArgs.projects) applyArgs.projects = { ...applyArgs.projects, signal };

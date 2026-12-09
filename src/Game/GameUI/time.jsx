@@ -17,7 +17,7 @@ import {
 import { undoableTurns } from "../../runtime/turnCommit.js";
 import { undosLeft } from "../../runtime/difficulty.js";
 import { setRealTimeNow } from "../../runtime/realTimeNow.js";
-import { applyParkedTurn, applyPrefetchedTurn, canInterveneInLastTurn, discardPrefetchedTurn, prefetchTimelineJump, declineInteractiveOffer, discardKeptTurn, heldSkipToRerun, interveneAfterEvent, loadParkedTurn, maybeGeneratePregameHistory, maybeOpenScenarioFronts, retryHeldPlayerEvents, retryPendingJumpSegment, retryPendingProjectsJump, retryPendingChecksJump, rollBackToSnapshot, simulateAutoJump, simulateTimelineJump } from "../AI/gameplayLazy.js";
+import { applyParkedTurn, applyPrefetchedTurn, canInterveneInLastTurn, discardPrefetchedTurn, prefetchAheadChanged, prefetchTimelineJump, declineInteractiveOffer, discardKeptTurn, heldSkipToRerun, interveneAfterEvent, loadParkedTurn, maybeGeneratePregameHistory, maybeOpenScenarioFronts, retryHeldPlayerEvents, retryPendingJumpSegment, retryPendingProjectsJump, retryPendingChecksJump, rollBackToSnapshot, simulateAutoJump, simulateTimelineJump } from "../AI/gameplayLazy.js";
 import { HELD_TURN, PARKED_TURN_STALE_NOTE, discardHeldTurn, discardParkedTurn, getHeldTurn, getParkedTurn, isResponseBodyNote } from "../AI/simulationStatus.js";
 import { checksHeldError } from "../AI/turnChecks.js";
 import { describePlayerTurnFailures } from "../AI/playerTurnFailures.js";
@@ -3987,7 +3987,9 @@ const DateWidget = ({
         await discardPrefetchedTurn().catch(() => {});
     }, []);
 
-    const startPrefetch = useCallback(() => {
+    // rewrite: the month ahead is written again for the player's changes,
+    // which the bar says.
+    const startPrefetch = useCallback(({ rewrite = false } = {}) => {
         if (prefetchRef.current) return;
         stopFrontsPrethink();
         const controller = new AbortController();
@@ -4014,7 +4016,7 @@ const DateWidget = ({
                 if (prefetchRef.current === entry) setPrefetchState(entry.ready ? "ready" : "");
             });
         prefetchRef.current = entry;
-        setPrefetchState("ahead");
+        setPrefetchState(rewrite ? "rewriting" : "ahead");
     }, []);
 
     // A new month on the record while real time runs: the clock starts it from
@@ -4063,10 +4065,33 @@ const DateWidget = ({
             // The period's end is under way: it writes the period itself, now
             // with the new orders, and a second writer would race it.
             if (realTimeBusyRef.current || !realTimeRef.current.on) return;
-            startPrefetch();
+            startPrefetch({ rewrite: true });
+        };
+        // The world or the events changed while the clock runs: the month
+        // ahead keeps what it can carry (a Rostra post, a goal: runtime/
+        // prefetchFit.js), and is written again at once for anything else
+        // (a peace, a GM's edit), rather than found stale at the month's end.
+        let worldTimer = 0;
+        const recheck = async () => {
+            worldTimer = 0;
+            const entry = prefetchRef.current;
+            if (!realTimeRef.current.on || !entry) return;
+            const check = await prefetchAheadChanged().catch(() => null);
+            if (!check || check.fits || prefetchRef.current !== entry) return;
+            logDebugEvent("turn", "Real time: the game changed in a way the period ahead was written from, so it is written again.", { changed: check.changed });
+            await dropPrefetch();
+            if (realTimeBusyRef.current || !realTimeRef.current.on) return;
+            startPrefetch({ rewrite: true });
         };
         const onRuntimeUpdated = (event) => {
-            if (event?.detail?.url !== JSON_URLS.actions) return;
+            const url = event?.detail?.url;
+            if (url && (url === JSON_URLS.world || url === JSON_URLS.events)) {
+                if (!prefetchRef.current) return;
+                if (worldTimer) window.clearTimeout(worldTimer);
+                worldTimer = window.setTimeout(() => { recheck(); }, 3000);
+                return;
+            }
+            if (url !== JSON_URLS.actions) return;
             const entry = prefetchRef.current;
             if (!entry || entry.ordersKey === null) return;
             const key = plannedOrdersKey(normalizeActions(event.detail.value));
@@ -4083,6 +4108,7 @@ const DateWidget = ({
         return () => {
             window.removeEventListener("oh:runtime-json-updated", onRuntimeUpdated);
             if (timer) window.clearTimeout(timer);
+            if (worldTimer) window.clearTimeout(worldTimer);
         };
     }, [realTime.on, dropPrefetch, startPrefetch]);
 
@@ -4171,6 +4197,8 @@ const DateWidget = ({
         realTimeBusyRef.current = true;
         (async () => {
             const stillPlaying = () => realTimeRef.current.on && !realTimeRef.current.paused;
+            // The month ahead was written but the game moved under it since.
+            let thrownAway = false;
             try {
                 const entry = prefetchRef.current;
                 if (entry && !entry.done) {
@@ -4192,6 +4220,7 @@ const DateWidget = ({
                             scheduleFrontsPrethink();
                             return;
                         }
+                        thrownAway = true;
                     } catch (applyError) {
                         console.error("Real time: the month written ahead could not be opened.", applyError);
                         setError(playerFacingJumpError(applyError));
@@ -4204,7 +4233,9 @@ const DateWidget = ({
                 prefetchRef.current = null;
                 setPrefetchState("");
                 if (!stillPlaying()) return;
-                setRealTimeStatus("writing");
+                // Said, so the wait is not a mystery: the month ahead was
+                // written, but the player's changes since make it written again.
+                setRealTimeStatus(thrownAway ? "rewritingNow" : "writing");
                 const written = await runJumpRef.current(spanForSpeed(realTimeRef.current.speed), "jump");
                 // A failed or cancelled month stops the clock, with the
                 // Timeline panel's notice saying why.

@@ -20,6 +20,9 @@ const REAL_TIME_STATUS_LABELS = {
     cutting: "stopping…",
     ahead: "next: writing",
     pacing: "slowed: next is being written",
+    // The month ahead is written again: the game changed under it.
+    rewriting: "next: rewriting for your changes",
+    rewritingNow: "rewriting the month for your changes…",
     ready: "next: ready",
 };
 

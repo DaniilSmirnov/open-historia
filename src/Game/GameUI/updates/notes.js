@@ -54,6 +54,22 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // Real time threw away the month written ahead for any change to the save (a Rostra post, a goal, a GM edit).
+    id: "2026-12-real-time-keep-month",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Real time keeps the month it wrote",
+        items: [
+          "Posting on Rostra, setting a goal or adding a reminder no longer makes the next month be written all over again.",
+          "A change that does alter the world, such as a peace or a Game Master's edit, now has the next month rewritten straight away instead of at the month's end.",
+          "The real-time bar says when the next month is being rewritten for your changes.",
+        ],
+      },
+    ],
+  },
+  {
     // Orders were free and unlimited, and one event could move a country's GDP tenfold.
     id: "2026-12-order-limit-steadier-economy",
     kind: "minor",
