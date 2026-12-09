@@ -59,6 +59,7 @@ export const RealTimeBar = ({
     paused,
     speed,
     status,
+    ordersFrom = "",
     canAct,
     autoPause = true,
     onAutoPause,
@@ -169,6 +170,11 @@ export const RealTimeBar = ({
     Act now
     </button>
     </div>
+    {ordersFrom ? (
+        <div style={{ color: "rgba(255,255,255,0.62)", fontSize: "0.72rem", width: "100%" }} title="New orders take effect when this month ends, or at once with Act now.">
+        Orders take effect from <strong style={{ color: "white" }}>{ordersFrom}</strong>
+        </div>
+    ) : null}
     </div>
     );
 };

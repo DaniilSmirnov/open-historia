@@ -54,6 +54,22 @@ import { RELEASES } from "./notesReleases.js";
 // make UPDATES, newest first by date.
 const NEW_UPDATES = [
   {
+    // Real time: an order given mid-month only counts from the next period, and the bar never said when.
+    id: "2026-12-real-time-orders-date",
+    kind: "minor",
+    date: "2026-12-09",
+    banners: [
+      {
+        title: "Real time: when your orders count",
+        items: [
+          "The real-time bar now shows the date from which new orders take effect: the end of the month being played.",
+          "Press Act now to have them count from today instead.",
+          "Editing your orders again and again no longer restarts the next month's writing every few seconds; it waits until you have paused for a while.",
+        ],
+      },
+    ],
+  },
+  {
     // Real time showed the end of the month in Statistics and the War Room (the fork's owner, 2026-12-09).
     id: "2026-12-real-time-no-spoilers",
     kind: "minor",

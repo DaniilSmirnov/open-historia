@@ -266,6 +266,10 @@ const buttonStyle = {
     width: "2rem",
 };
 
+// How long the orders must stay unchanged before the period written ahead is
+// written again with them (a run of edits then costs one rewrite).
+const ORDERS_REWRITE_DELAY_MS = 20000;
+
 const formatDate = (value, pattern = "MMM D, YYYY") => {
     if (!value) {
         return "Undated";
@@ -4060,7 +4064,7 @@ const DateWidget = ({
                 return;
             }
             if (timer) window.clearTimeout(timer);
-            timer = window.setTimeout(() => { rewrite(); }, 6000);
+            timer = window.setTimeout(() => { rewrite(); }, ORDERS_REWRITE_DELAY_MS);
         };
         window.addEventListener("oh:runtime-json-updated", onRuntimeUpdated);
         return () => {
@@ -4445,6 +4449,7 @@ const DateWidget = ({
             paused={realTime.paused}
             speed={realTime.speed}
             status={realTimeBarStatus}
+            ordersFrom={realTimeStaging && latestTurnRecord?.toDate ? formatDate(latestTurnRecord.toDate) : ""}
             canAct={!isLoading && !realTimeStatus}
             autoPause={realTimeAutoPause}
             onAutoPause={(on) => { setRealTimeAutoPause(on); saveAutoPause(on); }}
