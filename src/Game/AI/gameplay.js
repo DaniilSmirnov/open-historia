@@ -237,6 +237,7 @@ import { placeStrikes } from "./frontTurn.js";
 import { engineerLines } from "../../runtime/fronts/engineer.js";
 import { foreseeFronts } from "./foreseenFronts.js";
 import { offPageAvailable } from "./frontWorkerClient.js";
+import { withStatsDrift } from "../../runtime/statsDrift.js";
 import { applyTurnFronts, citiesFollowCountries, withAirStrikes, withFrontManpower, withBlockadeEconomy, turnBlockades, regionHoldingsOf, forecastTurnFronts, frontsListBlock, frontPlansBlock, frontPowers, frontRegionTest, frontWarJoins, frontWarStarts, frontsLiveBlock, openScenarioFronts, routesIntoOthers, transportWaysFor, readFrontCities, scenarioFrontsPending, warRoomChartFor, warRoomIntelText, withFrontUnits, withoutFrontPowers } from "./frontApply.js";
 import { STRIKES_PER_TURN_MOST, fliesAsAircraft, withTurnStrikes } from "../../runtime/strikes.js";
 import { airStrikeVisuals } from "../../runtime/fronts/airStrike.js";
@@ -9811,6 +9812,14 @@ const applySimulationResult = async ({
   // And what the war room's air strikes did (runtime/fronts/airStrike.js): kept for the war room, the war stats and
   // the map, a structure struck damaged or destroyed, a city struck its people killed and its country's economy hurt.
   impactedWorld = withAirStrikes(impactedWorld, turnFronts, { round: nextGame.round, date: baseGame.gameDate, patch: applyCountryStatPatchToWorld });
+  // And every country's figures carried over the days the skip covered (runtime/statsDrift.js): GDP at the sheet's own
+  // growth rate, people at a natural rate, so the statistics move between the stories that name new figures.
+  impactedWorld = withStatsDrift(impactedWorld, {
+    fromDate: baseGame.gameDate,
+    toDate: nextGame.gameDate,
+    patch: applyCountryStatPatchToWorld,
+    events: freshEvents,
+  });
   // Ground a side has taken on a battlefield is controlled by it, not disputed:
   // the claimants an earlier turn wrote for such a region come off it
   // (runtime/fronts/heldRegions.js). Nothing is touched with fronts off.
